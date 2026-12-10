@@ -2,7 +2,7 @@
 
 Unofficial Jellyfin plugin that shows each user's own open [SuggestArr](https://github.com/giuseppe99barchetta/SuggestArr) suggestions on the home screen (via the Home Screen Sections plugin) with approve and reject buttons. Not affiliated with or endorsed by the SuggestArr project.
 
-**Status: work in progress.** The plugin has a settings page with a connection test, registers an empty row with Home Screen Sections, and serves each user's own open suggestions at `GET /SuggestArrHome/Items`. Cards and actions follow in later milestones.
+**Status: work in progress.** The plugin has a settings page with a connection test, registers an empty row with Home Screen Sections, and serves each user's own open suggestions at `GET /SuggestArrHome/Items`. The page script (`client.js`, injected into the web client's index page) draws read-only cards with poster, title, year and the LLM rationale into that row. Approve and reject buttons follow in the next milestone.
 
 ## Requirements
 
@@ -20,6 +20,7 @@ Unofficial Jellyfin plugin that shows each user's own open [SuggestArr](https://
 ```
 dotnet build -c Release
 dotnet test
+node --test tests/js/client.test.js
 ```
 
 ## License
