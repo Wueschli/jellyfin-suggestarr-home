@@ -107,7 +107,11 @@ public sealed class SuggestArrClient : ISuggestArrClient
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, pathAndQuery.TrimStart('/')));
-        request.Headers.Add("X-API-Key", cfg.ApiKey);
+        if (!request.Headers.TryAddWithoutValidation("X-API-Key", cfg.ApiKey))
+        {
+            throw new SuggestArrException(SuggestArrFailure.NotConfigured, "The API key cannot be sent as a header");
+        }
+
         request.Headers.Accept.ParseAdd("application/json");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -133,7 +137,7 @@ public sealed class SuggestArrClient : ISuggestArrClient
 
             return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or FormatException or InvalidOperationException)
         {
             _logger.LogWarning("SuggestArr is not reachable: {Message}", ex.Message);
             throw new SuggestArrException(SuggestArrFailure.Unreachable, "SuggestArr is not reachable", ex);

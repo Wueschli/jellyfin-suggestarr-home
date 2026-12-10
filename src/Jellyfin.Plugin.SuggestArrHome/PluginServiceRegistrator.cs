@@ -10,7 +10,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
 {
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
-        serviceCollection.AddHttpClient(SuggestArrClient.HttpClientName);
+        serviceCollection.AddHttpClient(SuggestArrClient.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false });
         serviceCollection.AddSingleton<ISettingsProvider, PluginSettingsProvider>();
         serviceCollection.AddSingleton(TimeProvider.System);
         serviceCollection.AddSingleton<ISuggestArrClient, SuggestArrClient>();

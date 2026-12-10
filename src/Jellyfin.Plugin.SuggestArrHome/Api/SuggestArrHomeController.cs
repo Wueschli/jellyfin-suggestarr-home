@@ -77,6 +77,7 @@ public sealed class SuggestArrHomeController : ControllerBase
             return new ItemsResponse();
         }
 
+        Response.Headers.CacheControl = "private, no-store";
         var result = await _suggestions.GetOpenForUserAsync(userId, ct).ConfigureAwait(false);
         return new ItemsResponse
         {
