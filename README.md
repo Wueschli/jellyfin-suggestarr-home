@@ -40,7 +40,9 @@ Plugin versions have four numbers, and the last one encodes the stage so that up
 
 ## What should be in place for it to work well
 
-The plugin only shows and decides suggestions. Everything else is up to your setup. "Checked" means we read the code of SuggestArr or the other plugins; "assumed" means we infer it and did not verify it.
+The plugin only shows and decides suggestions. Everything else is up to your setup. "Checked" means we read the code of SuggestArr or the other plugins; "tested live" means it worked on a real server (see below); "assumed" means we infer it and did not verify it.
+
+**Tested live** on one server with Jellyfin 12.4.0, Home Screen Sections 3.0.4.0, Reco+ 1.7.1 and Jellyfin Enhanced 12.19.0: approve and reject reach SuggestArr and the requests arrive in Seerr; the row updates right after a decision without reloading the page; each user sees only their own suggestions; the row comes back after playing something and returning to the home screen; Reco+ and Jellyfin Enhanced keep working next to it; the connection test and the Home Screen Sections registration work.
 
 **Jellyfin**
 - The **Home Screen Sections** plugin is installed, and the row `SuggestArrHome` is enabled in its settings. Users who changed their own home layout must tick the row in their Home settings (checked).
@@ -49,10 +51,10 @@ The plugin only shows and decides suggestions. Everything else is up to your set
 - The settings page shows "Home Screen Sections row registered: yes" after **Test connection**. If it says no, HSS was not found or changed.
 
 **SuggestArr**
-- The API key belongs to an **admin** user of SuggestArr. The plugin shows each user only their own suggestions, but the key itself can decide any suggestion, so keep it private (checked).
+- The API key belongs to an **admin** user of SuggestArr. The plugin shows each user only their own suggestions (tested live), but the key itself can decide any suggestion, so keep it private (checked).
 - *Request visibility* is `all` or `own`, not `own_all`. Under `own_all` the admin key would only see its own rows (checked).
 - Suggestions must carry a Jellyfin user. Only per-user jobs do: `recommendation` jobs (built from each user's history) and Trakt jobs. Suggestions from discover jobs have no user and never appear here (checked).
-- Each suggestion's user id is the Jellyfin user id as SuggestArr got it from Jellyfin. The plugin compares it with the logged-in user ignoring dashes and case (checked in code, and it matched on the first live setup).
+- Each suggestion's user id is the Jellyfin user id as SuggestArr got it from Jellyfin. The plugin compares it with the logged-in user ignoring dashes and case (checked in code, tested live).
 - On the job, use **Request as: Matching Seer user** and **Approve first**, so suggestions wait for the user and the request is later made as that user. "Matching Seer user" maps each Jellyfin user to their Seerr user for `recommendation` jobs; other job types fall back to the job owner's Seerr user (checked).
 - A per-user limit on the job (for example 24 h for daily runs) keeps the row from growing without bound (recommendation, not required).
 
