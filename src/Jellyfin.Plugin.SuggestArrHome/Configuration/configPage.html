@@ -39,6 +39,8 @@
                 </div>
                 <br />
                 <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                <button is="emby-button" type="button" class="raised block" id="TestConnection"><span>Test connection (uses saved settings)</span></button>
+                <div class="fieldDescription" id="TestResult" role="status"></div>
             </form>
         </div>
     </div>
@@ -55,6 +57,15 @@
                     page.querySelector('#SectionTitle').value = c.SectionTitle;
                     page.querySelector('#MaxItems').value = c.MaxItems;
                     Dashboard.hideLoadingMsg();
+                });
+            });
+            page.querySelector('#TestConnection').addEventListener('click', function () {
+                var out = page.querySelector('#TestResult');
+                out.textContent = 'Testing...';
+                ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('SuggestArrHome/Test'), dataType: 'json' }).then(function (r) {
+                    out.textContent = r.message + ' Home Screen Sections row registered: ' + (r.hssRegistered ? 'yes' : 'no') + '.';
+                }, function () {
+                    out.textContent = 'Test failed.';
                 });
             });
             page.querySelector('.SuggestArrHomeConfigForm').addEventListener('submit', function (e) {

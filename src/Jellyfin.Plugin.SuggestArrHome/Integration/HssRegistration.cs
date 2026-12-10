@@ -36,7 +36,12 @@ public sealed class HssRegistration : BackgroundService
     private const string HssAssemblyName = "Jellyfin.Plugin.HomeScreenSections";
     private const string InterfaceType = "Jellyfin.Plugin.HomeScreenSections.PluginInterface";
 
+    private static volatile bool _registered;
+
     private readonly ILogger<HssRegistration> _logger;
+
+    /// <summary>True once the section was handed to Home Screen Sections in this process.</summary>
+    public static bool Registered => _registered;
 
     public HssRegistration(ILogger<HssRegistration> logger)
     {
@@ -92,6 +97,7 @@ public sealed class HssRegistration : BackgroundService
             var title = Plugin.Instance?.Configuration.SectionTitle ?? "Suggested for you";
             var json = HssPayloadBuilder.Build(title, handler.Assembly.FullName!, handler.FullName!);
             method.Invoke(null, new[] { parse.Invoke(null, new object[] { json }) });
+            _registered = true;
             return true;
         }
         catch (Exception ex)
