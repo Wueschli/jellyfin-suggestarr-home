@@ -16,6 +16,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton(TimeProvider.System);
         serviceCollection.AddSingleton<ISuggestArrClient, SuggestArrClient>();
         serviceCollection.AddSingleton<SuggestionService>();
+        serviceCollection.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, ScriptInjectionStartupFilter>();
         serviceCollection.AddHostedService<HssRegistration>();
     }
 }

@@ -86,6 +86,21 @@ public sealed class SuggestArrHomeController : ControllerBase
         };
     }
 
+    /// <summary>The browser script. Anonymous because a script tag sends no auth header; it contains no secrets.</summary>
+    [HttpGet("client.js")]
+    [AllowAnonymous]
+    public IActionResult GetClientScript()
+    {
+        var stream = typeof(Plugin).Assembly.GetManifestResourceStream("Jellyfin.Plugin.SuggestArrHome.Web.client.js");
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "public, max-age=3600";
+        return File(stream, "application/javascript");
+    }
+
     /// <summary>Admin only: checks URL and key (expects an admin user behind the key).</summary>
     [HttpGet("Test")]
     [Authorize(Policy = "RequiresElevation")]
