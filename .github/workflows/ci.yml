@@ -45,3 +45,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -I tests/packaging/test_make_manifest.py
+      - run: python3 -I tests/packaging/test_resolve_version.py
