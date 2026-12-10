@@ -26,7 +26,7 @@ public sealed class ItemDto
         Title = s.Title,
         Year = s.Year,
         Rationale = s.Rationale,
-        PosterPath = Suggestion.IsTmdbPath(s.PosterPath) ? s.PosterPath : null
+        PosterPath = Suggestion.NormalizePosterPath(s.PosterPath)
     };
 }
 

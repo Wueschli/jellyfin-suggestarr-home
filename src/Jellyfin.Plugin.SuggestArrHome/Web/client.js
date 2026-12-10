@@ -32,52 +32,90 @@
         return e;
     }
 
-    function buildCard(doc, m, onDecide) {
-        var card = el(doc, 'div', 'card portraitCard overflowPortraitCard card-hoverable');
-        card.setAttribute('data-sah-card', String(m.id));
-        var box = el(doc, 'div', 'cardBox cardBox-bottompadded');
-        var scalable = el(doc, 'div', 'cardScalable');
-        scalable.appendChild(el(doc, 'div', 'cardPadder cardPadder-portrait'));
-        var img = el(doc, 'div', 'cardImageContainer coveredImage cardContent');
-        if (m.poster) { img.style.backgroundImage = 'url("' + m.poster + '")'; }
-        scalable.appendChild(img);
-        box.appendChild(scalable);
-        var text = el(doc, 'div', 'cardText cardTextCentered');
-        text.appendChild(el(doc, 'div', 'cardText cardTextCentered', m.title));
-        text.appendChild(el(doc, 'div', 'cardText cardText-secondary cardTextCentered', m.sub));
-        if (m.rationale) {
-            var r = el(doc, 'div', 'cardText cardText-secondary cardTextCentered', m.rationale);
-            r.setAttribute('data-sah-rationale', '');
-            r.style.whiteSpace = 'normal';
-            text.appendChild(r);
+    var CSS = [
+        '.sah-card{display:flex;flex-direction:column;box-sizing:border-box;flex:0 0 auto;margin-right:.6em;vertical-align:top;white-space:normal}',
+        '.sah-poster{position:relative;width:100%;padding-bottom:150%;border-radius:.4em;overflow:hidden;background:rgba(128,128,128,.18)}',
+        '.sah-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
+        '.sah-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:.6em;text-align:center;font-weight:600;opacity:.7}',
+        '.sah-title{margin-top:.5em;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.sah-sub{opacity:.7;font-size:.85em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.sah-why{margin-top:.3em;opacity:.75;font-size:.82em;line-height:1.35;height:4.05em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;cursor:pointer}',
+        '.sah-why[data-open]{height:auto;max-height:12em;overflow:auto;display:block}',
+        '.sah-btns{display:flex;gap:.4em;margin-top:.5em}',
+        '.sah-btn{flex:1 1 0;min-width:0;margin:0;padding:.55em .3em;font-size:.82em;line-height:1.2;white-space:normal;text-align:center}',
+        '.sah-msg{min-height:1.2em;margin-top:.3em;font-size:.8em;opacity:.8}'
+    ].join('');
+
+    function ensureStyle(doc) {
+        if (doc.getElementById && doc.getElementById('sah-style')) { return; }
+        var st = doc.createElement('style');
+        st.id = 'sah-style';
+        st.textContent = CSS;
+        (doc.head || doc.documentElement).appendChild(st);
+    }
+
+    function buildPoster(doc, m) {
+        var wrap = el(doc, 'div', 'sah-poster');
+        var ph = el(doc, 'div', 'sah-ph', m.title);
+        wrap.appendChild(ph);
+        if (m.poster) {
+            var img = el(doc, 'img');
+            img.alt = '';
+            img.loading = 'lazy';
+            img.referrerPolicy = 'no-referrer';
+            img.addEventListener('error', function () { if (img.parentNode) { img.parentNode.removeChild(img); } });
+            img.src = m.poster;
+            wrap.appendChild(img);
         }
-        box.appendChild(text);
+        return wrap;
+    }
+
+    function buildCard(doc, m, onDecide) {
+        var card = el(doc, 'div', 'card portraitCard overflowPortraitCard sah-card');
+        card.setAttribute('data-sah-card', String(m.id));
+        card.appendChild(buildPoster(doc, m));
+        var title = el(doc, 'div', 'sah-title', m.title);
+        title.title = m.title;
+        card.appendChild(title);
+        card.appendChild(el(doc, 'div', 'sah-sub', m.sub));
+        var why = el(doc, 'div', 'sah-why', m.rationale);
+        if (m.rationale) {
+            why.setAttribute('data-sah-rationale', '');
+            why.title = m.rationale;
+            why.addEventListener('click', function () {
+                if (why.getAttribute('data-open') !== null && why.getAttribute('data-open') !== undefined) { why.removeAttribute('data-open'); }
+                else { why.setAttribute('data-open', ''); }
+            });
+        }
+        card.appendChild(why);
         if (onDecide) {
-            var actions = el(doc, 'div', 'cardText cardTextCentered');
-            var msg = el(doc, 'div', 'cardText cardText-secondary cardTextCentered');
+            var btns = el(doc, 'div', 'sah-btns');
+            var msg = el(doc, 'div', 'sah-msg');
             msg.setAttribute('data-sah-message', '');
             msg.setAttribute('role', 'status');
-            var yes = el(doc, 'button', 'emby-button raised', 'Want this');
-            var no = el(doc, 'button', 'emby-button raised', 'Not interested');
+            var yes = el(doc, 'button', 'emby-button raised button-submit sah-btn', 'Want this');
+            var no = el(doc, 'button', 'emby-button raised sah-btn', 'Not interested');
             yes.type = 'button'; no.type = 'button';
             yes.setAttribute('data-sah-action', 'approve');
             no.setAttribute('data-sah-action', 'reject');
+            yes.title = 'Queue this in SuggestArr';
+            no.title = 'Remove this suggestion';
             [yes, no].forEach(function (b) {
                 b.addEventListener('click', function () {
                     onDecide(m.id, b.getAttribute('data-sah-action'), card, [yes, no], msg);
                 });
             });
-            actions.appendChild(yes);
-            actions.appendChild(no);
-            box.appendChild(actions);
-            box.appendChild(msg);
+            btns.appendChild(yes);
+            btns.appendChild(no);
+            card.appendChild(btns);
+            card.appendChild(msg);
         }
-        card.appendChild(box);
         return card;
     }
 
     /** Fills the container; makes the section visible when there is something to show. */
     function renderInto(doc, container, items, onDecide) {
+        ensureStyle(doc);
         while (container.firstChild) { container.removeChild(container.firstChild); }
         items.forEach(function (it) { container.appendChild(buildCard(doc, cardModel(it), onDecide)); });
         var section = container.closest ? container.closest('.verticalSection') : null;

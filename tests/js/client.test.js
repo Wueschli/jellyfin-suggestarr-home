@@ -23,7 +23,7 @@ test('buildCard without handler has no buttons, with handler wires both actions'
     const fake = (tag) => {
         const e = { tag, children: [], style: {}, attrs: {}, listeners: {}, className: '', textContent: '',
             appendChild(c) { this.children.push(c); return c; },
-            setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; },
+            setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, removeAttribute(k) { delete this.attrs[k]; },
             addEventListener(t, f) { this.listeners[t] = f; } };
         made.push(e);
         return e;
