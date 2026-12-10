@@ -95,3 +95,62 @@ public class SuggestionParserTests
         Assert.Equal(expected, Suggestion.NormalizePosterPath(input));
     }
 }
+
+public class DetailFieldTests
+{
+    [Fact]
+    public void Parses_detail_fields()
+    {
+        const string json = """
+        {"data":[{"id":1,"title":"T","overview":"O","rating":7.14,"backdrop_path":"/b.jpg","name":"Auto Recs","user_name":"anna"}]}
+        """;
+        var s = Assert.Single(SuggestionParser.Parse(json));
+        Assert.Equal("O", s.Overview);
+        Assert.Equal(7.14, s.Rating);
+        Assert.Equal("/b.jpg", s.BackdropPath);
+        Assert.Equal("Auto Recs", s.JobName);
+        Assert.Equal("anna", s.UserName);
+    }
+
+    [Theory]
+    [InlineData("""{"data":[{"id":1,"title":"T","rating":"6.5"}]}""", 6.5)]
+    [InlineData("""{"data":[{"id":1,"title":"T","rating":"x"}]}""", null)]
+    [InlineData("""{"data":[{"id":1,"title":"T","rating":null}]}""", null)]
+    public void Rating_is_tolerant(string json, double? expected)
+    {
+        Assert.Equal(expected, Assert.Single(SuggestionParser.Parse(json)).Rating);
+    }
+
+    [Fact]
+    public void ItemDto_sanitizes_detail_fields()
+    {
+        var s = new Suggestion(1, 5, "movie", "T", null, "2010-01-01", null, null)
+        {
+            Overview = new string('x', 5000),
+            Rating = 11,
+            BackdropPath = "https://evil.test/x.jpg",
+            JobName = "  ",
+            UserName = "anna"
+        };
+        var dto = Jellyfin.Plugin.SuggestArrHome.Api.ItemDto.From(s);
+        Assert.Equal(1500, dto.Overview!.Length);
+        Assert.Null(dto.Rating);
+        Assert.Null(dto.BackdropPath);
+        Assert.Null(dto.JobName);
+        Assert.Equal("anna", dto.UserName);
+        Assert.Equal(7.1, Jellyfin.Plugin.SuggestArrHome.Api.ItemDto.From(s with { Rating = 7.14 }).Rating);
+    }
+
+    [Theory]
+    [InlineData("https://seerr.example.com/", "https://seerr.example.com")]
+    [InlineData("http://seerr:5055", "http://seerr:5055")]
+    [InlineData("https://seerr.example.com/sub/?q=1#x", "https://seerr.example.com/sub")]
+    [InlineData("javascript:alert(1)", null)]
+    [InlineData("https://user:pw@seerr.example.com", null)]
+    [InlineData("seerr", null)]
+    [InlineData("", null)]
+    public void Seerr_url_normalization(string input, string? expected)
+    {
+        Assert.Equal(expected, new Jellyfin.Plugin.SuggestArrHome.Configuration.PluginConfiguration { SeerrUrl = input }.NormalizedSeerrUrl);
+    }
+}

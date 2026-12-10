@@ -8,9 +8,15 @@
     var TMDB_PATH = /^\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
     var REFRESH_MS = 30000;
 
-    function posterUrl(path) {
+    function posterUrl(path, size) {
         return typeof path === 'string' && path.length <= 100 && TMDB_PATH.test(path)
-            ? 'https://image.tmdb.org/t/p/w300' + path : null;
+            ? 'https://image.tmdb.org/t/p/' + (size || 'w300') + path : null;
+    }
+
+    /** Link to the title in Seerr, only for an http(s) base URL and an integer TMDb id. */
+    function seerrLink(base, m) {
+        if (typeof base !== 'string' || !/^https?:\/\//i.test(base) || !Number.isInteger(m.tmdbId) || m.tmdbId <= 0) { return null; }
+        return base.replace(/\/+$/, '') + '/' + (m.mediaType === 'tv' ? 'tv' : 'movie') + '/' + m.tmdbId;
     }
 
     /** Pure mapping from an API item to display strings. */
@@ -21,7 +27,16 @@
             title: String(item.title || ''),
             sub: [item.mediaType === 'tv' ? 'Series' : 'Movie', year].filter(Boolean).join(' · '),
             rationale: typeof item.rationale === 'string' ? item.rationale : '',
-            poster: posterUrl(item.posterPath)
+            poster: posterUrl(item.posterPath),
+            mediaType: item.mediaType === 'tv' ? 'tv' : 'movie',
+            tmdbId: typeof item.tmdbId === 'number' ? item.tmdbId : null,
+            year: year,
+            rating: typeof item.rating === 'number' && item.rating > 0 ? item.rating.toFixed(1) : '',
+            overview: typeof item.overview === 'string' ? item.overview : '',
+            backdrop: posterUrl(item.backdropPath, 'w780'),
+            posterLarge: posterUrl(item.posterPath, 'w500'),
+            jobName: typeof item.jobName === 'string' ? item.jobName : '',
+            userName: typeof item.userName === 'string' ? item.userName : ''
         };
     }
 
@@ -43,7 +58,28 @@
         '.sah-why[data-open]{height:auto;max-height:12em;overflow:auto;display:block}',
         '.sah-btns{display:flex;gap:.4em;margin-top:.5em}',
         '.sah-btn{flex:1 1 0;min-width:0;margin:0;padding:.55em .3em;font-size:.82em;line-height:1.2;white-space:normal;text-align:center}',
-        '.sah-msg{min-height:1.2em;margin-top:.3em;font-size:.8em;opacity:.8}'
+        '.sah-msg{min-height:1.2em;margin-top:.3em;font-size:.8em;opacity:.8}',
+        '.sah-open{cursor:pointer}',
+        '.sah-ov{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:1em;background:rgba(0,0,0,.72)}',
+        '.sah-dlg{position:relative;box-sizing:border-box;width:100%;max-width:56em;max-height:100%;overflow:auto;border-radius:.8em;background:#16161c;color:#eee;box-shadow:0 10px 40px rgba(0,0,0,.6)}',
+        '.sah-hd{position:relative;display:flex;gap:1.2em;padding:1.4em;background-size:cover;background-position:center top}',
+        '.sah-hd:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(22,22,28,.96),rgba(22,22,28,.8))}',
+        '.sah-hd>*{position:relative}',
+        '.sah-dp{flex:0 0 11em;align-self:flex-start;width:11em;border-radius:.5em;overflow:hidden;background:rgba(128,128,128,.2)}',
+        '.sah-dp .sah-poster{border-radius:0}',
+        '.sah-info{flex:1 1 auto;min-width:0}',
+        '.sah-meta{opacity:.75;font-size:.9em}',
+        '.sah-h{margin:.25em 0 .5em;font-size:1.7em;font-weight:700;line-height:1.15}',
+        '.sah-ovw{margin:0 0 .9em;line-height:1.5;opacity:.9;max-height:12em;overflow:auto}',
+        '.sah-x{position:absolute;top:.5em;right:.5em;z-index:2;width:2.4em;height:2.4em;padding:0;border-radius:50%;font-size:1em;line-height:1}',
+        '.sah-why-box{margin:1em 1.4em;padding:1em 1.2em;border-radius:.6em;background:rgba(120,100,255,.12);border:1px solid rgba(120,100,255,.3)}',
+        '.sah-why-h{font-size:.75em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#b3a6ff;margin-bottom:.4em}',
+        '.sah-why-t{line-height:1.5}',
+        '.sah-why-f{margin-top:.8em;padding-top:.6em;border-top:1px solid rgba(255,255,255,.12);font-size:.82em;opacity:.7}',
+        '.sah-ft{display:flex;flex-wrap:wrap;align-items:center;gap:.6em;padding:0 1.4em 1.4em}',
+        '.sah-ft .sah-btn{flex:0 1 auto;padding:.7em 1.2em;font-size:.95em}',
+        '.sah-link{margin-left:auto;color:inherit;opacity:.8;font-size:.9em}',
+        '@media (max-width:600px){.sah-hd{flex-direction:column}.sah-dp{width:8em;flex-basis:auto}}'
     ].join('');
 
     function ensureStyle(doc) {
@@ -70,12 +106,25 @@
         return wrap;
     }
 
-    function buildCard(doc, m, onDecide) {
+    function buildCard(doc, m, onDecide, onOpen) {
         var card = el(doc, 'div', 'card portraitCard overflowPortraitCard sah-card');
         card.setAttribute('data-sah-card', String(m.id));
-        card.appendChild(buildPoster(doc, m));
+        var poster = buildPoster(doc, m);
         var title = el(doc, 'div', 'sah-title', m.title);
         title.title = m.title;
+        if (onOpen) {
+            [poster, title].forEach(function (t) {
+                t.className += ' sah-open';
+                t.setAttribute('role', 'button');
+                t.setAttribute('tabindex', '0');
+                t.setAttribute('aria-label', 'Details: ' + m.title);
+                t.addEventListener('click', function () { onOpen(m); });
+                t.addEventListener('keydown', function (e) {
+                    if (e && (e.key === 'Enter' || e.key === ' ')) { if (e.preventDefault) { e.preventDefault(); } onOpen(m); }
+                });
+            });
+        }
+        card.appendChild(poster);
         card.appendChild(title);
         card.appendChild(el(doc, 'div', 'sah-sub', m.sub));
         var why = el(doc, 'div', 'sah-why', m.rationale);
@@ -113,11 +162,78 @@
         return card;
     }
 
+    /** Detail popup. onDecide(action, buttons, msg) is called for the two decision buttons. */
+    function buildModal(doc, m, seerrUrl, onDecide, onClose) {
+        var ov = el(doc, 'div', 'sah-ov');
+        ov.setAttribute('data-sah-modal', String(m.id));
+        var dlg = el(doc, 'div', 'sah-dlg');
+        dlg.setAttribute('role', 'dialog');
+        dlg.setAttribute('aria-modal', 'true');
+        dlg.setAttribute('aria-labelledby', 'sah-dlg-title');
+        dlg.setAttribute('tabindex', '-1');
+        var close = el(doc, 'button', 'emby-button raised sah-x', '\u2715');
+        close.type = 'button';
+        close.setAttribute('aria-label', 'Close');
+        close.addEventListener('click', onClose);
+        dlg.appendChild(close);
+
+        var hd = el(doc, 'div', 'sah-hd');
+        if (m.backdrop) { hd.style.backgroundImage = 'url("' + m.backdrop + '")'; }
+        var dp = el(doc, 'div', 'sah-dp');
+        dp.appendChild(buildPoster(doc, { title: m.title, poster: m.posterLarge || m.poster }));
+        hd.appendChild(dp);
+        var info = el(doc, 'div', 'sah-info');
+        var meta = [m.mediaType === 'tv' ? 'Series' : 'Movie', m.year, m.rating ? '\u2605 ' + m.rating : ''].filter(Boolean).join(' \u00b7 ');
+        info.appendChild(el(doc, 'div', 'sah-meta', meta));
+        var h = el(doc, 'h2', 'sah-h', m.title);
+        h.id = 'sah-dlg-title';
+        info.appendChild(h);
+        if (m.overview) { info.appendChild(el(doc, 'p', 'sah-ovw', m.overview)); }
+        hd.appendChild(info);
+        dlg.appendChild(hd);
+
+        if (m.rationale) {
+            var box = el(doc, 'div', 'sah-why-box');
+            box.appendChild(el(doc, 'div', 'sah-why-h', 'Why it was suggested'));
+            box.appendChild(el(doc, 'div', 'sah-why-t', m.rationale));
+            var from = [m.jobName ? 'From ' + m.jobName : '', m.userName ? 'for ' + m.userName : ''].filter(Boolean).join(' \u00b7 ');
+            if (from) { box.appendChild(el(doc, 'div', 'sah-why-f', from)); }
+            dlg.appendChild(box);
+        }
+
+        var ft = el(doc, 'div', 'sah-ft');
+        var yes = el(doc, 'button', 'emby-button raised button-submit sah-btn', 'Want this');
+        var no = el(doc, 'button', 'emby-button raised sah-btn', 'Not interested');
+        yes.type = 'button'; no.type = 'button';
+        yes.setAttribute('data-sah-action', 'approve');
+        no.setAttribute('data-sah-action', 'reject');
+        var msg = el(doc, 'div', 'sah-msg');
+        msg.setAttribute('role', 'status');
+        [yes, no].forEach(function (b) {
+            b.addEventListener('click', function () { onDecide(b.getAttribute('data-sah-action'), [yes, no], msg); });
+        });
+        ft.appendChild(yes);
+        ft.appendChild(no);
+        var href = seerrLink(seerrUrl, m);
+        if (href) {
+            var a = el(doc, 'a', 'sah-link', 'Open in Seerr');
+            a.href = href;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            ft.appendChild(a);
+        }
+        dlg.appendChild(ft);
+        dlg.appendChild(msg);
+        ov.appendChild(dlg);
+        ov.addEventListener('click', function (e) { if (e && e.target === ov) { onClose(); } });
+        return { overlay: ov, dialog: dlg, closeButton: close };
+    }
+
     /** Fills the container; makes the section visible when there is something to show. */
-    function renderInto(doc, container, items, onDecide) {
+    function renderInto(doc, container, items, onDecide, onOpen) {
         ensureStyle(doc);
         while (container.firstChild) { container.removeChild(container.firstChild); }
-        items.forEach(function (it) { container.appendChild(buildCard(doc, cardModel(it), onDecide)); });
+        items.forEach(function (it) { container.appendChild(buildCard(doc, cardModel(it), onDecide, onOpen)); });
         var section = container.closest ? container.closest('.verticalSection') : null;
         if (section) {
             if (items.length) { section.classList.remove('hide'); } else { section.classList.add('hide'); }
@@ -128,7 +244,7 @@
         if (win.__suggestArrHomeClient) { return; }
         win.__suggestArrHomeClient = true;
         var doc = win.document;
-        var state = { items: null, fetchedAt: 0, loading: false, timer: null, user: null };
+        var state = { items: null, fetchedAt: 0, loading: false, timer: null, user: null, seerr: null, modal: null };
 
         function currentUser() {
             return win.ApiClient && win.ApiClient.getCurrentUserId ? win.ApiClient.getCurrentUserId() : null;
@@ -142,6 +258,7 @@
                 .then(function (r) {
                     if (forUser !== currentUser()) { return; }
                     state.items = r && Array.isArray(r.items) ? r.items : [];
+                    state.seerr = r && typeof r.seerrUrl === 'string' ? r.seerrUrl : null;
                     state.fetchedAt = Date.now();
                 }, function () {
                     if (forUser !== currentUser()) { return; }
@@ -150,7 +267,41 @@
                 .then(function () { state.loading = false; render(true); });
         }
 
-        function decide(id, action, card, buttons, msg) {
+        function closeModal() {
+            var md = state.modal;
+            if (!md) { return; }
+            state.modal = null;
+            doc.removeEventListener('keydown', md.onKey, true);
+            if (md.overlay.parentNode) { md.overlay.parentNode.removeChild(md.overlay); }
+            if (md.opener && md.opener.focus) { try { md.opener.focus(); } catch (e) { /* ignore */ } }
+        }
+
+        function openModal(m) {
+            closeModal();
+            var opener = doc.activeElement;
+            var parts = buildModal(doc, m, state.seerr, function (action, buttons, msg) {
+                var card = doc.querySelector('[data-sah-card="' + m.id + '"]') || doc.createElement('div');
+                decide(m.id, action, card, buttons, msg, closeModal);
+            }, closeModal);
+            var md = { overlay: parts.overlay, opener: opener, onKey: null };
+            md.onKey = function (e) {
+                if (e.key === 'Escape') { e.stopPropagation(); closeModal(); return; }
+                if (e.key === 'Tab') {
+                    var f = parts.dialog.querySelectorAll('button:not([disabled]),a[href]');
+                    if (!f.length) { return; }
+                    var first = f[0], last = f[f.length - 1];
+                    if (e.shiftKey && (doc.activeElement === first || doc.activeElement === parts.dialog)) { e.preventDefault(); last.focus(); }
+                    else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+                }
+            };
+            doc.addEventListener('keydown', md.onKey, true);
+            state.modal = md;
+            ensureStyle(doc);
+            doc.body.appendChild(parts.overlay);
+            parts.closeButton.focus();
+        }
+
+        function decide(id, action, card, buttons, msg, afterSuccess) {
             buttons.forEach(function (b) { b.disabled = true; });
             msg.textContent = '';
             function finish() {
@@ -158,6 +309,7 @@
                 if (card.parentNode) { card.parentNode.removeChild(card); }
                 var sec = doc.querySelector('.verticalSection.' + SECTION);
                 if (sec && !sec.querySelector('[data-sah-card]')) { sec.classList.add('hide'); }
+                if (afterSuccess) { afterSuccess(); }
             }
             win.ApiClient.ajax({
                 type: 'POST',
@@ -186,7 +338,7 @@
                 if (sec && sec.classList.contains('hide')) { sec.classList.remove('hide'); }
                 return;
             }
-            renderInto(doc, container, state.items, decide);
+            renderInto(doc, container, state.items, decide, openModal);
         }
 
         function schedule() {
@@ -198,7 +350,7 @@
         schedule();
     }
 
-    var api = { posterUrl: posterUrl, cardModel: cardModel, buildCard: buildCard, renderInto: renderInto, start: start };
+    var api = { posterUrl: posterUrl, seerrLink: seerrLink, buildModal: buildModal, cardModel: cardModel, buildCard: buildCard, renderInto: renderInto, start: start };
     if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
     else { start(root); }
 })(typeof window !== 'undefined' ? window : this);

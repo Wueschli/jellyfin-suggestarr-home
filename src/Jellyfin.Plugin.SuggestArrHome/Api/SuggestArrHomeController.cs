@@ -17,6 +17,14 @@ public sealed class ItemDto
     [JsonPropertyName("year")] public int? Year { get; init; }
     [JsonPropertyName("rationale")] public string? Rationale { get; init; }
     [JsonPropertyName("posterPath")] public string? PosterPath { get; init; }
+    [JsonPropertyName("backdropPath")] public string? BackdropPath { get; init; }
+    [JsonPropertyName("overview")] public string? Overview { get; init; }
+    [JsonPropertyName("rating")] public double? Rating { get; init; }
+    [JsonPropertyName("jobName")] public string? JobName { get; init; }
+    [JsonPropertyName("userName")] public string? UserName { get; init; }
+
+    private static string? Cap(string? v, int max) =>
+        string.IsNullOrWhiteSpace(v) ? null : v.Length <= max ? v : v[..max];
 
     public static ItemDto From(Suggestion s) => new()
     {
@@ -26,7 +34,12 @@ public sealed class ItemDto
         Title = s.Title,
         Year = s.Year,
         Rationale = s.Rationale,
-        PosterPath = Suggestion.NormalizePosterPath(s.PosterPath)
+        PosterPath = Suggestion.NormalizePosterPath(s.PosterPath),
+        BackdropPath = Suggestion.NormalizePosterPath(s.BackdropPath),
+        Overview = Cap(s.Overview, 1500),
+        Rating = s.Rating is >= 0 and <= 10 ? Math.Round(s.Rating.Value, 1) : null,
+        JobName = Cap(s.JobName, 80),
+        UserName = Cap(s.UserName, 80)
     };
 }
 
@@ -36,6 +49,9 @@ public sealed class ItemsResponse
 
     /// <summary>Set when SuggestArr could not be asked (the row stays empty).</summary>
     [JsonPropertyName("error")] public string? Error { get; init; }
+
+    /// <summary>Configured Seerr base URL for the popup's link, or null.</summary>
+    [JsonPropertyName("seerrUrl")] public string? SeerrUrl { get; init; }
 }
 
 public sealed class DecideRequest
@@ -99,7 +115,8 @@ public sealed class SuggestArrHomeController : ControllerBase
         return new ItemsResponse
         {
             Items = result.Items.Select(ItemDto.From).ToList(),
-            Error = PublicError(result.Failure)
+            Error = PublicError(result.Failure),
+            SeerrUrl = Plugin.Instance?.Configuration.NormalizedSeerrUrl
         };
     }
 

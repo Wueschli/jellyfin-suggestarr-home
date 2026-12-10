@@ -26,6 +26,11 @@
                     <div class="fieldDescription">Key of a SuggestArr admin user. Used by the Jellyfin server only; it is never sent to viewers' browsers.</div>
                 </div>
                 <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="SeerrUrl">Seerr URL (optional)</label>
+                    <input is="emby-input" type="text" id="SeerrUrl" />
+                    <div class="fieldDescription">As opened in the browser of your users. Adds an "Open in Seerr" link to the detail popup.</div>
+                </div>
+                <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="SectionTitle">Row title</label>
                     <input is="emby-input" type="text" id="SectionTitle" />
                 </div>
@@ -54,6 +59,7 @@
                     page.querySelector('#Enabled').checked = c.Enabled;
                     page.querySelector('#SuggestArrUrl').value = c.SuggestArrUrl;
                     page.querySelector('#ApiKey').value = c.ApiKey;
+                    page.querySelector('#SeerrUrl').value = c.SeerrUrl || '';
                     page.querySelector('#SectionTitle').value = c.SectionTitle;
                     page.querySelector('#MaxItems').value = c.MaxItems;
                     Dashboard.hideLoadingMsg();
@@ -75,6 +81,7 @@
                     c.Enabled = page.querySelector('#Enabled').checked;
                     c.SuggestArrUrl = page.querySelector('#SuggestArrUrl').value.trim();
                     c.ApiKey = page.querySelector('#ApiKey').value.trim();
+                    c.SeerrUrl = page.querySelector('#SeerrUrl').value.trim();
                     c.SectionTitle = page.querySelector('#SectionTitle').value.trim();
                     c.MaxItems = parseInt(page.querySelector('#MaxItems').value, 10) || 20;
                     if (!c.ApiKey) { Dashboard.alert('No API key saved: the row will stay empty until you enter one.'); }

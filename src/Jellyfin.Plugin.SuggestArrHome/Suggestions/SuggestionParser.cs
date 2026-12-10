@@ -41,7 +41,14 @@ public static class SuggestionParser
                 GetString(row, "poster_path"),
                 GetString(row, "release_date"),
                 GetString(row, "rationale") is { } r && !string.IsNullOrWhiteSpace(r) ? r : null,
-                GetString(row, "media_user_id")));
+                GetString(row, "media_user_id"))
+            {
+                Overview = GetString(row, "overview"),
+                Rating = GetDouble(row, "rating"),
+                BackdropPath = GetString(row, "backdrop_path"),
+                JobName = GetString(row, "name"),
+                UserName = GetString(row, "user_name")
+            });
         }
 
         return result;
@@ -49,6 +56,21 @@ public static class SuggestionParser
 
     private static string? GetString(JsonElement row, string name) =>
         row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static double? GetDouble(JsonElement row, string name)
+    {
+        if (!row.TryGetProperty(name, out var v))
+        {
+            return null;
+        }
+
+        return v.ValueKind switch
+        {
+            JsonValueKind.Number when v.TryGetDouble(out var d) && double.IsFinite(d) => d,
+            JsonValueKind.String when double.TryParse(v.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) => d,
+            _ => null
+        };
+    }
 
     private static int? GetInt(JsonElement row, string name)
     {

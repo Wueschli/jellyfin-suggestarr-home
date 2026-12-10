@@ -43,6 +43,7 @@ This works once a first release exists. Releases are created only when a maintai
 
 ## Limits
 
+- Clicking a poster or title opens a detail popup (overview, rating, rationale with job and user, approve and reject, optional "Open in Seerr" link when a Seerr URL is configured). Runtime, genres, cast and trailer are not shown because SuggestArr's suggestion list does not carry them.
 - Works in the Jellyfin web client only (Home Screen Sections does not render in native apps).
 - Unofficial: relies on Home Screen Sections internals through reflection and may need updates when it changes.
 
