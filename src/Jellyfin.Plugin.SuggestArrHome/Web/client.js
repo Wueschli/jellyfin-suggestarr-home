@@ -57,7 +57,9 @@
         '.sah-why{margin-top:.3em;opacity:.75;font-size:.82em;line-height:1.35;height:4.05em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;cursor:pointer}',
         '.sah-why[data-open]{height:auto;max-height:12em;overflow:auto;display:block}',
         '.sah-btns{display:flex;gap:.4em;margin-top:.5em}',
-        '.sah-btn{flex:1 1 0;min-width:0;margin:0;padding:.55em .3em;font-size:.82em;line-height:1.2;white-space:normal;text-align:center}',
+        '.sah-btns{box-sizing:border-box;width:100%;min-width:0}',
+        '.sah-card .sah-btn,.sah-ov .sah-btn{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;margin:0!important;min-width:0!important;text-align:center!important;text-indent:0!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.2!important}',
+        '.sah-card .sah-btn{flex:1 1 0!important;padding:.6em .35em!important;font-size:.8em!important}',
         '.sah-msg{min-height:1.2em;margin-top:.3em;font-size:.8em;opacity:.8}',
         '.sah-open{cursor:pointer}',
         '.sah-ov{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:1em;background:rgba(0,0,0,.72)}',
@@ -71,13 +73,13 @@
         '.sah-meta{opacity:.75;font-size:.9em}',
         '.sah-h{margin:.25em 0 .5em;font-size:1.7em;font-weight:700;line-height:1.15}',
         '.sah-ovw{margin:0 0 .9em;line-height:1.5;opacity:.9;max-height:12em;overflow:auto}',
-        '.sah-x{position:absolute;top:.5em;right:.5em;z-index:2;width:2.4em;height:2.4em;padding:0;border-radius:50%;font-size:1em;line-height:1}',
+        '.sah-ov .sah-x{position:absolute!important;top:.6em!important;right:.6em!important;z-index:2;box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;width:2.4em!important;height:2.4em!important;min-width:0!important;margin:0!important;padding:0!important;border-radius:50%!important;font-size:1em!important;line-height:1!important;text-align:center!important;text-indent:0!important}',
         '.sah-why-box{margin:1em 1.4em;padding:1em 1.2em;border-radius:.6em;background:rgba(120,100,255,.12);border:1px solid rgba(120,100,255,.3)}',
         '.sah-why-h{font-size:.75em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#b3a6ff;margin-bottom:.4em}',
         '.sah-why-t{line-height:1.5}',
         '.sah-why-f{margin-top:.8em;padding-top:.6em;border-top:1px solid rgba(255,255,255,.12);font-size:.82em;opacity:.7}',
         '.sah-ft{display:flex;flex-wrap:wrap;align-items:center;gap:.6em;padding:0 1.4em 1.4em}',
-        '.sah-ft .sah-btn{flex:0 1 auto;padding:.7em 1.2em;font-size:.95em}',
+        '.sah-ov .sah-ft .sah-btn{flex:0 1 auto!important;padding:.7em 1.2em!important;font-size:.95em!important}',
         '.sah-link{margin-left:auto;color:inherit;opacity:.8;font-size:.9em}',
         '@media (max-width:600px){.sah-hd{flex-direction:column}.sah-dp{width:8em;flex-basis:auto}}'
     ].join('');
@@ -171,7 +173,21 @@
         dlg.setAttribute('aria-modal', 'true');
         dlg.setAttribute('aria-labelledby', 'sah-dlg-title');
         dlg.setAttribute('tabindex', '-1');
-        var close = el(doc, 'button', 'emby-button raised sah-x', '\u2715');
+        var close = el(doc, 'button', 'emby-button raised sah-x');
+        var NS = 'http://www.w3.org/2000/svg';
+        var svg = doc.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 14 14');
+        svg.setAttribute('width', '14');
+        svg.setAttribute('height', '14');
+        svg.setAttribute('aria-hidden', 'true');
+        var path = doc.createElementNS(NS, 'path');
+        path.setAttribute('d', 'M2 2L12 12M12 2L2 12');
+        path.setAttribute('stroke', 'currentColor');
+        path.setAttribute('stroke-width', '2');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('fill', 'none');
+        svg.appendChild(path);
+        close.appendChild(svg);
         close.type = 'button';
         close.setAttribute('aria-label', 'Close');
         close.addEventListener('click', onClose);
