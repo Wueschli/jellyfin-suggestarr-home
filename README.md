@@ -26,7 +26,7 @@ This project is not affiliated with or endorsed by the SuggestArr project. Licen
 2. Open the **Catalog**, install **SuggestArr Home**, and restart Jellyfin.
 3. Continue with step 3 of the manual install below (plugin settings). Updates appear in the catalog like any other plugin.
 
-Every merged change is released. Changes that are not yet tested on a live server go out as `vX.Y.Z-alpha.N` or `vX.Y.Z-beta.N` (GitHub prereleases); tested ones as `vX.Y.Z`. The manifest URLs above are fixed and also list prereleases, which GitHub's `releases/latest` link would skip. The older URL `.../releases/latest/download/manifest.json` still works for stable releases.
+Every merged change is released: the release workflow runs when release notes for a new version (`release-notes/<tag>.md`) are merged to main, and creates the tag, the GitHub release and the manifests. Changes that are not yet tested on a live server go out as `vX.Y.Z-alpha.N` or `vX.Y.Z-beta.N` (GitHub prereleases); tested ones as `vX.Y.Z`. The manifest URLs above are fixed and also list prereleases, which GitHub's `releases/latest` link would skip. The older URL `.../releases/latest/download/manifest.json` still works for stable releases.
 
 Plugin versions have four numbers, and the last one encodes the stage so that updates sort correctly: `X.Y.Z.1` to `X.Y.Z.29` alpha, `X.Y.Z.31` to `X.Y.Z.99` beta, `X.Y.Z.100` stable (`0.1.0.0` was the very first release). Each release is built for Jellyfin 12.2.0.0 and newer 12.x servers. A release needs `release-notes/<tag>.md` to exist.
 

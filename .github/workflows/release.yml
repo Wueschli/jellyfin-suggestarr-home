@@ -1,11 +1,15 @@
-# Runs only when a tag like v0.2.0, v0.2.0-beta.1 or v0.2.0-alpha.1 is pushed. Nothing else triggers a release.
+# A release happens when release notes for a new tag (release-notes/v0.2.0.md, v0.2.0-beta.1.md, v0.2.0-alpha.1.md)
+# are added to main, or when such a tag is pushed by hand. Nothing else triggers a release.
 # Alpha and beta tags make GitHub prereleases that only the beta manifest offers.
 name: Release
 on:
   push:
+    branches: [main]
+    paths: ["release-notes/v*.md"]
     tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"]
 permissions:
   contents: read
+concurrency: release
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -15,32 +19,56 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find the tag to release
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            files="$(git diff --name-only --diff-filter=AM "${{ github.event.before }}" "$GITHUB_SHA" -- 'release-notes/v*.md' || true)"
+            tag=""
+            for f in $files; do
+              t="$(basename "$f" .md)"
+              if python3 -I packaging/resolve_version.py "$t" >/dev/null 2>&1; then tag="$t"; fi
+            done
+          fi
+          if [ -z "$tag" ]; then echo "No release tag in this push"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0; fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already released"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@v4
+        if: env.SKIP != 'true'
         with:
           dotnet-version: "10.0.x"
       - name: Resolve version and notes
+        if: env.SKIP != 'true'
         run: |
-          tag="${GITHUB_REF_NAME}"
+          tag="$TAG"
           read -r version prerelease < <(python3 -I packaging/resolve_version.py "$tag")
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "PRERELEASE=$prerelease" >> "$GITHUB_ENV"
           test -s "release-notes/${tag}.md" || { echo "Missing release-notes/${tag}.md"; exit 1; }
       - name: Build and test
+        if: env.SKIP != 'true'
         run: |
           dotnet build -c Release -p:JellyfinVersion=12.2.0 -p:AssemblyVersion=$VERSION -p:FileVersion=$VERSION
           dotnet test -c Release --no-build
           python3 -I tests/packaging/test_make_manifest.py
           python3 -I tests/packaging/test_resolve_version.py
       - name: Package
+        if: env.SKIP != 'true'
         run: |
           mkdir dist
           cp src/Jellyfin.Plugin.SuggestArrHome/bin/Release/net10.0/Jellyfin.Plugin.SuggestArrHome.dll dist/
           jq --arg v "$VERSION" --arg t "$(date -u +%FT%TZ)" '.version=$v | .timestamp=$t' packaging/meta.json > dist/meta.json
           (cd dist && zip SuggestArrHome_${VERSION}.zip Jellyfin.Plugin.SuggestArrHome.dll meta.json)
       - name: Build manifests
+        if: env.SKIP != 'true'
         run: |
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/SuggestArrHome_${VERSION}.zip"
-          notes="$(cat "release-notes/${GITHUB_REF_NAME}.md")"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/SuggestArrHome_${VERSION}.zip"
+          notes="$(cat "release-notes/${TAG}.md")"
           mkdir prev
           # Earlier manifests live on the rolling release "manifests"; v0.1.0 seeds the stable one.
           gh release download manifests --repo "$GITHUB_REPOSITORY" --pattern 'manifest*.json' --dir prev 2>/dev/null || true
@@ -57,12 +85,14 @@ jobs:
             cp prev/manifest.json dist/manifest.json
           fi
       - name: Create release
+        if: env.SKIP != 'true'
         run: |
           flags=(); assets=("dist/SuggestArrHome_${VERSION}.zip")
           if [ "$PRERELEASE" = "true" ]; then flags=(--prerelease); else assets+=(dist/manifest.json); fi
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" "${flags[@]}" \
-            --title "SuggestArr Home ${GITHUB_REF_NAME#v}" --notes-file "release-notes/${GITHUB_REF_NAME}.md" --verify-tag
+          gh release create "$TAG" "${assets[@]}" "${flags[@]}" \
+            --title "SuggestArr Home ${TAG#v}" --notes-file "release-notes/${TAG}.md" --target "$GITHUB_SHA"
       - name: Publish manifests
+        if: env.SKIP != 'true'
         run: |
           # Fixed download URLs; the "manifests" release is a prerelease so it never becomes "latest".
           gh release view manifests >/dev/null 2>&1 || gh release create manifests --prerelease --target "$GITHUB_SHA" \
