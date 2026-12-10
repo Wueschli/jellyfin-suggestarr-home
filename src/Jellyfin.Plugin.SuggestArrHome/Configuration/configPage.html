@@ -77,6 +77,7 @@
                     c.ApiKey = page.querySelector('#ApiKey').value.trim();
                     c.SectionTitle = page.querySelector('#SectionTitle').value.trim();
                     c.MaxItems = parseInt(page.querySelector('#MaxItems').value, 10) || 20;
+                    if (!c.ApiKey) { Dashboard.alert('No API key saved: the row will stay empty until you enter one.'); }
                     ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
                 });
                 return false;
