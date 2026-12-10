@@ -40,3 +40,8 @@ jobs:
         with:
           node-version: "22"
       - run: node --test tests/js/client.test.js
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tests/packaging/test_make_manifest.py
