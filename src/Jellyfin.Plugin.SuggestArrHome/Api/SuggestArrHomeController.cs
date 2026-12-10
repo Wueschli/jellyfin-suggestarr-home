@@ -1,0 +1,124 @@
+using System.Net.Mime;
+using System.Text.Json.Serialization;
+using Jellyfin.Plugin.SuggestArrHome.Integration;
+using Jellyfin.Plugin.SuggestArrHome.Suggestions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Jellyfin.Plugin.SuggestArrHome.Api;
+
+public sealed class ItemDto
+{
+    [JsonPropertyName("id")] public int Id { get; init; }
+    [JsonPropertyName("tmdbId")] public int? TmdbId { get; init; }
+    [JsonPropertyName("mediaType")] public string MediaType { get; init; } = "movie";
+    [JsonPropertyName("title")] public string Title { get; init; } = string.Empty;
+    [JsonPropertyName("year")] public int? Year { get; init; }
+    [JsonPropertyName("rationale")] public string? Rationale { get; init; }
+    [JsonPropertyName("posterPath")] public string? PosterPath { get; init; }
+
+    public static ItemDto From(Suggestion s) => new()
+    {
+        Id = s.Id,
+        TmdbId = s.TmdbId,
+        MediaType = s.MediaType,
+        Title = s.Title,
+        Year = s.Year,
+        Rationale = s.Rationale,
+        PosterPath = Suggestion.IsTmdbPath(s.PosterPath) ? s.PosterPath : null
+    };
+}
+
+public sealed class ItemsResponse
+{
+    [JsonPropertyName("items")] public IReadOnlyList<ItemDto> Items { get; init; } = Array.Empty<ItemDto>();
+
+    /// <summary>Set when SuggestArr could not be asked (the row stays empty).</summary>
+    [JsonPropertyName("error")] public string? Error { get; init; }
+}
+
+public sealed class ConnectionTestResponse
+{
+    [JsonPropertyName("ok")] public bool Ok { get; init; }
+    [JsonPropertyName("isAdmin")] public bool IsAdmin { get; init; }
+    [JsonPropertyName("hssRegistered")] public bool HssRegistered { get; init; }
+    [JsonPropertyName("message")] public string Message { get; init; } = string.Empty;
+}
+
+[ApiController]
+[Route("SuggestArrHome")]
+[Produces(MediaTypeNames.Application.Json)]
+public sealed class SuggestArrHomeController : ControllerBase
+{
+    private const string UserIdClaim = "Jellyfin-UserId";
+
+    private readonly SuggestionService _suggestions;
+    private readonly ISuggestArrClient _client;
+
+    public SuggestArrHomeController(SuggestionService suggestions, ISuggestArrClient client)
+    {
+        _suggestions = suggestions;
+        _client = client;
+    }
+
+    /// <summary>The caller's own open suggestions. The user comes from the auth claims only.</summary>
+    [HttpGet("Items")]
+    [Authorize]
+    public async Task<ActionResult<ItemsResponse>> GetItems(CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirst(UserIdClaim)?.Value, out var userId) || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        if (Plugin.Instance?.Configuration.Enabled == false)
+        {
+            return new ItemsResponse();
+        }
+
+        var result = await _suggestions.GetOpenForUserAsync(userId, ct).ConfigureAwait(false);
+        return new ItemsResponse
+        {
+            Items = result.Items.Select(ItemDto.From).ToList(),
+            Error = result.Failure?.ToString()
+        };
+    }
+
+    /// <summary>Admin only: checks URL and key (expects an admin user behind the key).</summary>
+    [HttpGet("Test")]
+    [Authorize(Policy = "RequiresElevation")]
+    public async Task<ActionResult<ConnectionTestResponse>> TestConnection(CancellationToken ct)
+    {
+        try
+        {
+            var me = await _client.GetMeAsync(ct).ConfigureAwait(false);
+            var admin = string.Equals(me.Role, "admin", StringComparison.OrdinalIgnoreCase);
+            return new ConnectionTestResponse
+            {
+                Ok = true,
+                IsAdmin = admin,
+                HssRegistered = HssRegistration.Registered,
+                Message = admin
+                    ? "Connected as a SuggestArr admin."
+                    : "Connected, but the key does not belong to an admin user. Decisions will not work for all users."
+            };
+        }
+        catch (SuggestArrException ex)
+        {
+            return new ConnectionTestResponse
+            {
+                Ok = false,
+                HssRegistered = HssRegistration.Registered,
+                Message = ex.Failure switch
+                {
+                    SuggestArrFailure.NotConfigured => "Enter the SuggestArr URL and API key and save first.",
+                    SuggestArrFailure.Unauthorized => "SuggestArr rejected the API key.",
+                    SuggestArrFailure.RateLimited => "SuggestArr rate limit reached, try again in a minute.",
+                    SuggestArrFailure.Unreachable => "SuggestArr could not be reached. Check the URL and network.",
+                    _ => "SuggestArr gave an unexpected answer."
+                }
+            };
+        }
+    }
+}
