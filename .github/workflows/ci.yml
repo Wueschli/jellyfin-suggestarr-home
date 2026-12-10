@@ -25,7 +25,8 @@ jobs:
         run: |
           mkdir -p dist
           cp src/Jellyfin.Plugin.SuggestArrHome/bin/Release/net10.0/Jellyfin.Plugin.SuggestArrHome.dll dist/
-          cd dist && zip SuggestArrHome.zip Jellyfin.Plugin.SuggestArrHome.dll
+          cp packaging/meta.json dist/
+          cd dist && zip SuggestArrHome.zip Jellyfin.Plugin.SuggestArrHome.dll meta.json
       - uses: actions/upload-artifact@v4
         if: matrix.jellyfin == '12.2.0'
         with:
