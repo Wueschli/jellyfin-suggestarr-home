@@ -38,6 +38,19 @@ public sealed class ItemsResponse
     [JsonPropertyName("error")] public string? Error { get; init; }
 }
 
+public sealed class DecideRequest
+{
+    [JsonPropertyName("id")] public int Id { get; init; }
+    [JsonPropertyName("action")] public string? Action { get; init; }
+}
+
+public sealed class DecideResponse
+{
+    /// <summary>done, already_handled or error.</summary>
+    [JsonPropertyName("status")] public string Status { get; init; } = "done";
+    [JsonPropertyName("error")] public string? Error { get; init; }
+}
+
 public sealed class ConnectionTestResponse
 {
     [JsonPropertyName("ok")] public bool Ok { get; init; }
@@ -84,6 +97,37 @@ public sealed class SuggestArrHomeController : ControllerBase
             Items = result.Items.Select(ItemDto.From).ToList(),
             Error = result.Failure?.ToString()
         };
+    }
+
+    /// <summary>Approve or reject one of the caller's own suggestions.</summary>
+    [HttpPost("Decide")]
+    [Authorize]
+    public async Task<ActionResult<DecideResponse>> Decide([FromBody] DecideRequest request, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirst(UserIdClaim)?.Value, out var userId) || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        if (request is null || request.Id <= 0 || !SuggestionService.TryParseAction(request.Action, out var action))
+        {
+            return BadRequest(new DecideResponse { Status = "error", Error = "invalid_request" });
+        }
+
+        var result = await _suggestions.DecideAsync(userId, request.Id, action, ct).ConfigureAwait(false);
+        switch (result.Outcome)
+        {
+            case DecideOutcome.Done:
+                return new DecideResponse { Status = "done" };
+            case DecideOutcome.AlreadyHandled:
+                return new DecideResponse { Status = "already_handled" };
+            case DecideOutcome.NotFound:
+                return NotFound(new DecideResponse { Status = "error", Error = "not_found" });
+            default:
+                return StatusCode(
+                    result.Failure == SuggestArrFailure.RateLimited ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway,
+                    new DecideResponse { Status = "error", Error = result.Failure?.ToString() });
+        }
     }
 
     /// <summary>The browser script. Anonymous because a script tag sends no auth header; it contains no secrets.</summary>

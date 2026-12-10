@@ -17,3 +17,25 @@ test('cardModel maps fields and tolerates missing ones', () => {
     assert.strictEqual(n.rationale, '');
     assert.strictEqual(n.poster, null);
 });
+
+test('buildCard without handler has no buttons, with handler wires both actions', () => {
+    const made = [];
+    const fake = (tag) => {
+        const e = { tag, children: [], style: {}, attrs: {}, listeners: {}, className: '', textContent: '',
+            appendChild(c) { this.children.push(c); return c; },
+            setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; },
+            addEventListener(t, f) { this.listeners[t] = f; } };
+        made.push(e);
+        return e;
+    };
+    const doc = { createElement: fake };
+    c.buildCard(doc, c.cardModel({ id: 1, title: 'T' }));
+    assert.strictEqual(made.filter(e => e.tag === 'button').length, 0);
+    made.length = 0;
+    const calls = [];
+    c.buildCard(doc, c.cardModel({ id: 7, title: 'T' }), (...a) => calls.push(a.slice(0, 2)));
+    const buttons = made.filter(e => e.tag === 'button');
+    assert.deepStrictEqual(buttons.map(b => b.attrs['data-sah-action']), ['approve', 'reject']);
+    buttons.forEach(b => b.listeners.click());
+    assert.deepStrictEqual(calls, [[7, 'approve'], [7, 'reject']]);
+});

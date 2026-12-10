@@ -93,6 +93,28 @@ public class SuggestArrClientTests
         Assert.Empty(h.Requests);
     }
 
+    [Fact]
+    public async Task Post_action_sends_json_and_reads_updated()
+    {
+        string? sent = null;
+        var h = new StubHandler { Respond = r => { sent = r.Content!.ReadAsStringAsync().Result; return Json("""{"data":{"action":"approve","updated":1}}"""); } };
+        var client = new SuggestArrClient(new StubFactory(h), new Settings(), NullLogger<SuggestArrClient>.Instance);
+        Assert.Equal(1, await client.PostActionAsync("approve", 42, default));
+        var req = Assert.Single(h.Requests);
+        Assert.Equal(HttpMethod.Post, req.Method);
+        Assert.Equal("/api/v1/suggestions/actions", req.RequestUri!.AbsolutePath);
+        Assert.Equal("""{"action":"approve","ids":[42]}""", sent);
+    }
+
+    [Fact]
+    public async Task Post_action_with_unexpected_body_is_bad_response()
+    {
+        var h = new StubHandler { Respond = _ => Json("{}") };
+        var client = new SuggestArrClient(new StubFactory(h), new Settings(), NullLogger<SuggestArrClient>.Instance);
+        var ex = await Assert.ThrowsAsync<SuggestArrException>(() => client.PostActionAsync("approve", 1, default));
+        Assert.Equal(SuggestArrFailure.BadResponse, ex.Failure);
+    }
+
     [Theory]
     [InlineData("""{"role":"admin","username":"a"}""", "admin")]
     [InlineData("""{"data":{"role":"user"}}""", "user")]
@@ -119,6 +141,13 @@ public class SuggestionServiceTests
             return Task.FromResult(Rows());
         }
         public Task<MeInfo> GetMeAsync(CancellationToken ct) => Task.FromResult(new MeInfo("admin", null));
+        public List<(string Action, int Id)> Posted { get; } = new();
+        public Func<int> PostResult = () => 1;
+        public Task<int> PostActionAsync(string action, int id, CancellationToken ct)
+        {
+            Posted.Add((action, id));
+            return Task.FromResult(PostResult());
+        }
     }
 
     private static Suggestion S(int id, string? user) => new(id, null, "movie", $"T{id}", null, null, null, user);
@@ -207,6 +236,64 @@ public class SuggestionServiceTests
             throw new SuggestArrException(SuggestArrFailure.Unreachable, "down");
         }
         public Task<MeInfo> GetMeAsync(CancellationToken ct) => throw new NotImplementedException();
+        public Task<int> PostActionAsync(string action, int id, CancellationToken ct) => throw new NotImplementedException();
+    }
+
+    [Fact]
+    public async Task Decide_foreign_or_unknown_id_is_not_found_and_sends_nothing()
+    {
+        var (svc, c, _) = Make();
+        c.Rows = () => new[] { S(1, Alice), S(2, Bob) };
+        var r = await svc.DecideAsync(Guid.Parse(Alice), 2, DecideAction.Approve, default);
+        Assert.Equal(DecideOutcome.NotFound, r.Outcome);
+        r = await svc.DecideAsync(Guid.Parse(Alice), 999, DecideAction.Reject, default);
+        Assert.Equal(DecideOutcome.NotFound, r.Outcome);
+        Assert.Empty(c.Posted);
+    }
+
+    [Fact]
+    public async Task Decide_own_id_posts_whitelisted_action_and_refreshes_cache()
+    {
+        var (svc, c, _) = Make();
+        c.Rows = () => new[] { S(1, Alice) };
+        var r = await svc.DecideAsync(Guid.Parse(Alice), 1, DecideAction.Approve, default);
+        Assert.Equal(DecideOutcome.Done, r.Outcome);
+        Assert.Equal(("approve", 1), Assert.Single(c.Posted));
+        await svc.GetOpenForUserAsync(Guid.Parse(Alice), default);
+        Assert.Equal(2, c.Calls);
+        await svc.DecideAsync(Guid.Parse(Alice), 1, DecideAction.Reject, default);
+        Assert.Equal("reject", c.Posted[1].Action);
+    }
+
+    [Fact]
+    public async Task Decide_with_zero_updated_is_already_handled()
+    {
+        var (svc, c, _) = Make();
+        c.Rows = () => new[] { S(1, Alice) };
+        c.PostResult = () => 0;
+        Assert.Equal(DecideOutcome.AlreadyHandled, (await svc.DecideAsync(Guid.Parse(Alice), 1, DecideAction.Approve, default)).Outcome);
+    }
+
+    [Fact]
+    public async Task Decide_fails_when_listing_fails()
+    {
+        var svc = new SuggestionService(new ThrowingClient(), new Settings(), new ManualTime(), NullLogger<SuggestionService>.Instance);
+        var r = await svc.DecideAsync(Guid.Parse(Alice), 1, DecideAction.Approve, default);
+        Assert.Equal(DecideOutcome.Failed, r.Outcome);
+    }
+
+    [Theory]
+    [InlineData("approve", true)]
+    [InlineData("reject", true)]
+    [InlineData("blacklist", false)]
+    [InlineData("retry", false)]
+    [InlineData("request_again", false)]
+    [InlineData("Approve", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Action_whitelist(string? input, bool ok)
+    {
+        Assert.Equal(ok, SuggestionService.TryParseAction(input, out _));
     }
 
     [Fact]

@@ -3,6 +3,22 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.SuggestArrHome.Suggestions;
 
+public enum DecideAction
+{
+    Approve,
+    Reject
+}
+
+public enum DecideOutcome
+{
+    Done,
+    AlreadyHandled,
+    NotFound,
+    Failed
+}
+
+public sealed record DecideResult(DecideOutcome Outcome, SuggestArrFailure? Failure = null);
+
 public sealed record SuggestionResult(IReadOnlyList<Suggestion> Items, SuggestArrFailure? Failure);
 
 /// <summary>
@@ -70,6 +86,48 @@ public sealed class SuggestionService
         finally
         {
             gate.Release();
+        }
+    }
+
+    /// <summary>Maps the whitelisted wire names to actions; everything else (blacklist, retry, ...) is rejected.</summary>
+    public static bool TryParseAction(string? value, out DecideAction action)
+    {
+        switch (value)
+        {
+            case "approve": action = DecideAction.Approve; return true;
+            case "reject": action = DecideAction.Reject; return true;
+            default: action = default; return false;
+        }
+    }
+
+    /// <summary>
+    /// Decides one suggestion for a user. The id must be in that user's own open list (re-checked here,
+    /// never trusted from the browser); otherwise nothing is sent to SuggestArr. The admin key could
+    /// decide anyone's suggestions, so this check is the only guard.
+    /// </summary>
+    public async Task<DecideResult> DecideAsync(Guid userId, int suggestionId, DecideAction action, CancellationToken ct)
+    {
+        var own = await GetOpenForUserAsync(userId, ct).ConfigureAwait(false);
+        if (own.Failure is { } failure)
+        {
+            return new DecideResult(DecideOutcome.Failed, failure);
+        }
+
+        if (!own.Items.Any(i => i.Id == suggestionId))
+        {
+            return new DecideResult(DecideOutcome.NotFound);
+        }
+
+        try
+        {
+            var updated = await _client.PostActionAsync(action == DecideAction.Approve ? "approve" : "reject", suggestionId, ct).ConfigureAwait(false);
+            Invalidate(userId);
+            return new DecideResult(updated >= 1 ? DecideOutcome.Done : DecideOutcome.AlreadyHandled);
+        }
+        catch (SuggestArrException ex)
+        {
+            _logger.LogWarning("Could not decide suggestion: {Failure}", ex.Failure);
+            return new DecideResult(DecideOutcome.Failed, ex.Failure);
         }
     }
 
