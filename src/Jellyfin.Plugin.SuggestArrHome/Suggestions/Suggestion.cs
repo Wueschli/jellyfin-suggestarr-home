@@ -13,6 +13,17 @@ public sealed record Suggestion(
     string? Rationale,
     string? MediaUserId)
 {
+    public string? Overview { get; init; }
+
+    public double? Rating { get; init; }
+
+    public string? BackdropPath { get; init; }
+
+    /// <summary>Name of the SuggestArr job that produced the suggestion.</summary>
+    public string? JobName { get; init; }
+
+    public string? UserName { get; init; }
+
     private static readonly Regex TmdbPath = new(@"^/[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public static bool IsTmdbPath(string? path) => path is not null && path.Length <= 100 && TmdbPath.IsMatch(path);
