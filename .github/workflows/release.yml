@@ -1,8 +1,9 @@
-# Runs only when a maintainer pushes a tag like v0.2.0. Nothing else triggers a release.
+# Runs only when a tag like v0.2.0, v0.2.0-beta.1 or v0.2.0-alpha.1 is pushed. Nothing else triggers a release.
+# Alpha and beta tags make GitHub prereleases that only the beta manifest offers.
 name: Release
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"]
 permissions:
   contents: read
 jobs:
@@ -20,27 +21,51 @@ jobs:
       - name: Resolve version and notes
         run: |
           tag="${GITHUB_REF_NAME}"
-          echo "VERSION=${tag#v}.0" >> "$GITHUB_ENV"
+          read -r version prerelease < <(python3 -I packaging/resolve_version.py "$tag")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "PRERELEASE=$prerelease" >> "$GITHUB_ENV"
           test -s "release-notes/${tag}.md" || { echo "Missing release-notes/${tag}.md"; exit 1; }
       - name: Build and test
         run: |
           dotnet build -c Release -p:JellyfinVersion=12.2.0 -p:AssemblyVersion=$VERSION -p:FileVersion=$VERSION
           dotnet test -c Release --no-build
           python3 -I tests/packaging/test_make_manifest.py
+          python3 -I tests/packaging/test_resolve_version.py
       - name: Package
         run: |
           mkdir dist
           cp src/Jellyfin.Plugin.SuggestArrHome/bin/Release/net10.0/Jellyfin.Plugin.SuggestArrHome.dll dist/
           jq --arg v "$VERSION" --arg t "$(date -u +%FT%TZ)" '.version=$v | .timestamp=$t' packaging/meta.json > dist/meta.json
           (cd dist && zip SuggestArrHome_${VERSION}.zip Jellyfin.Plugin.SuggestArrHome.dll meta.json)
-      - name: Build manifest
+      - name: Build manifests
         run: |
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/SuggestArrHome_${VERSION}.zip"
-          prev=()
-          if gh release download --repo "$GITHUB_REPOSITORY" --pattern manifest.json --dir prev 2>/dev/null; then prev=(--previous prev/manifest.json); fi
-          python3 -I packaging/make_manifest.py "dist/SuggestArrHome_${VERSION}.zip" "$VERSION" "$url" "${prev[@]}" \
-            --changelog "$(cat "release-notes/${GITHUB_REF_NAME}.md")" --out dist/manifest.json
+          notes="$(cat "release-notes/${GITHUB_REF_NAME}.md")"
+          mkdir prev
+          # Earlier manifests live on the rolling release "manifests"; v0.1.0 seeds the stable one.
+          gh release download manifests --repo "$GITHUB_REPOSITORY" --pattern 'manifest*.json' --dir prev 2>/dev/null || true
+          [ -f prev/manifest.json ] || gh release download v0.1.0 --repo "$GITHUB_REPOSITORY" --pattern manifest.json --dir prev 2>/dev/null || true
+          [ -f prev/manifest-beta.json ] || { [ -f prev/manifest.json ] && cp prev/manifest.json prev/manifest-beta.json || true; }
+          # beta manifest: every release, prereleases included
+          args=(); [ -f prev/manifest-beta.json ] && args=(--previous prev/manifest-beta.json)
+          python3 -I packaging/make_manifest.py "dist/SuggestArrHome_${VERSION}.zip" "$VERSION" "$url" "${args[@]}" --changelog "$notes" --out dist/manifest-beta.json
+          # stable manifest: only final releases
+          if [ "$PRERELEASE" = "false" ]; then
+            args=(); [ -f prev/manifest.json ] && args=(--previous prev/manifest.json)
+            python3 -I packaging/make_manifest.py "dist/SuggestArrHome_${VERSION}.zip" "$VERSION" "$url" "${args[@]}" --changelog "$notes" --out dist/manifest.json
+          elif [ -f prev/manifest.json ]; then
+            cp prev/manifest.json dist/manifest.json
+          fi
       - name: Create release
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/SuggestArrHome_${VERSION}.zip" dist/manifest.json \
+          flags=(); assets=("dist/SuggestArrHome_${VERSION}.zip")
+          if [ "$PRERELEASE" = "true" ]; then flags=(--prerelease); else assets+=(dist/manifest.json); fi
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" "${flags[@]}" \
             --title "SuggestArr Home ${GITHUB_REF_NAME#v}" --notes-file "release-notes/${GITHUB_REF_NAME}.md" --verify-tag
+      - name: Publish manifests
+        run: |
+          # Fixed download URLs; the "manifests" release is a prerelease so it never becomes "latest".
+          gh release view manifests >/dev/null 2>&1 || gh release create manifests --prerelease --target "$GITHUB_SHA" \
+            --title "Plugin repository manifests" --notes "Rolling release that holds manifest.json (stable) and manifest-beta.json (all versions, including alpha and beta). Do not download plugin files from here."
+          files=(dist/manifest-beta.json); [ -f dist/manifest.json ] && files+=(dist/manifest.json)
+          gh release upload manifests "${files[@]}" --clobber
