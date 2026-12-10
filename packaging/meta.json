@@ -1,0 +1,15 @@
+{
+  "category": "General",
+  "changelog": "",
+  "description": "Unofficial plugin, not affiliated with the SuggestArr project. Shows each user's own open SuggestArr suggestions as a Home Screen Sections row with approve and reject buttons.",
+  "guid": "5d0e9a3c-6b1f-4c52-9e0a-3f7b8c2d1a64",
+  "name": "SuggestArr Home",
+  "overview": "Shows each user's own open SuggestArr suggestions on the home screen.",
+  "owner": "Wueschli",
+  "targetAbi": "12.2.0.0",
+  "timestamp": "2026-12-10T00:00:00Z",
+  "version": "0.1.0.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": []
+}

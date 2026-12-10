@@ -21,7 +21,7 @@ This project is not affiliated with or endorsed by the SuggestArr project. Licen
 ## Install (manual)
 
 1. Download the `SuggestArrHome-plugin` artifact from a CI run, or build it (below).
-2. Put `Jellyfin.Plugin.SuggestArrHome.dll` in a folder `SuggestArrHome_0.1.0.0` inside the Jellyfin `plugins` directory and restart Jellyfin.
+2. Unzip `Jellyfin.Plugin.SuggestArrHome.dll` and `meta.json` into a folder `SuggestArrHome_0.1.0.0` inside the Jellyfin `plugins` directory. **The folder and its files must be owned by the user Jellyfin runs as** (in the linuxserver image the `PUID`/`PGID` user, for example `chown -R 1000:1000 <config>/data/plugins/SuggestArrHome_0.1.0.0`). Jellyfin writes `meta.json` at startup, and a read-only folder makes the whole server fail to start. Then restart Jellyfin.
 3. Plugin settings: enter the SuggestArr URL (as reachable from the Jellyfin server, for example `http://suggestarr:5000` in Docker) and the API key, save, and press **Test connection**.
 4. In the Home Screen Sections settings enable the row `SuggestArrHome`. Users with their own home layout must tick it in their Home settings.
 5. Changing the row title needs a Jellyfin restart.
