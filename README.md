@@ -1,19 +1,41 @@
 # SuggestArr Home
 
-Unofficial Jellyfin plugin that shows each user's own open [SuggestArr](https://github.com/giuseppe99barchetta/SuggestArr) suggestions on the home screen (via the Home Screen Sections plugin) with approve and reject buttons. Not affiliated with or endorsed by the SuggestArr project.
+Unofficial Jellyfin plugin that shows each user's own open [SuggestArr](https://github.com/giuseppe99barchetta/SuggestArr) suggestions on the home screen, using the [Home Screen Sections](https://github.com/IAmParadox27/jellyfin-plugin-home-sections) plugin. Each card shows poster, title, year and (if SuggestArr provides it) the LLM rationale, with **Want this** (approve) and **Not interested** (reject) buttons.
 
-**Status: work in progress.** The plugin has a settings page with a connection test, registers an empty row with Home Screen Sections, and serves each user's own open suggestions at `GET /SuggestArrHome/Items`. The page script (`client.js`, injected into the web client's index page) draws read-only cards with poster, title, year and the LLM rationale into that row. Each card has "Want this" (approve) and "Not interested" (reject) buttons; the server only lets a user decide their own suggestions.
+This project is not affiliated with or endorsed by the SuggestArr project. Licensed under GPL-3.0.
+
+## How it works
+
+- The Jellyfin server talks to SuggestArr's public API (`/api/v1`) with one API key. The key never reaches browsers.
+- Each user only sees suggestions that SuggestArr attributes to their own Jellyfin user id. Decisions are checked on the server: a user can only approve or reject suggestions from their own open list, even though the key could decide any suggestion.
+- Only `approve` and `reject` are exposed. **Approve queues the suggestion in SuggestArr**; SuggestArr submits it to Seerr later, so the request can still fail or wait for admin approval there.
+- Results are cached for 15 seconds per user because SuggestArr's rate limits (120 reads and 20 actions per minute) apply per API key, not per user.
+- If SuggestArr is unreachable, the row simply stays empty.
 
 ## Requirements
 
-- Jellyfin 12.2 or newer (built for `net10.0`, `targetAbi 12.2.0.0`)
+- Jellyfin 12.2 or newer (built for `net10.0`, `targetAbi 12.2.0.0`; CI also builds against 12.4)
 - Home Screen Sections plugin
+- SuggestArr with an API key of an **admin** user, and *Request visibility* set to `all` or `own` (not `own_all`)
 
-## Setup
+## Install (manual)
 
-1. Install the plugin and restart Jellyfin.
-2. Open the plugin settings, enter the SuggestArr URL and the API key of a SuggestArr admin user.
-3. In the Home Screen Sections settings, enable the row `SuggestArrHome`. Users with their own home layout must tick it in their Home settings.
+1. Download the `SuggestArrHome-plugin` artifact from a CI run, or build it (below).
+2. Put `Jellyfin.Plugin.SuggestArrHome.dll` in a folder `SuggestArrHome_0.1.0.0` inside the Jellyfin `plugins` directory and restart Jellyfin.
+3. Plugin settings: enter the SuggestArr URL (as reachable from the Jellyfin server, for example `http://suggestarr:5000` in Docker) and the API key, save, and press **Test connection**.
+4. In the Home Screen Sections settings enable the row `SuggestArrHome`. Users with their own home layout must tick it in their Home settings.
+5. Changing the row title needs a Jellyfin restart.
+
+## SuggestArr setup notes
+
+- Only per-user jobs (type `recommendation`, and Trakt jobs) attach a user to a suggestion. Suggestions from discover jobs have no user and are never shown here.
+- Use *Request as: Matching Seer user* and *Approve first* on the job so suggestions wait for the user's decision.
+- The `rationale` field is not in SuggestArr's OpenAPI document; the plugin treats it as optional.
+
+## Limits
+
+- Works in the Jellyfin web client only (Home Screen Sections does not render in native apps).
+- Unofficial: relies on Home Screen Sections internals through reflection and may need updates when it changes.
 
 ## Build
 
