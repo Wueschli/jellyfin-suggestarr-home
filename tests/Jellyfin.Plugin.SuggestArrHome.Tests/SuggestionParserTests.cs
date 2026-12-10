@@ -80,4 +80,18 @@ public class SuggestionParserTests
     {
         Assert.Equal(valid, Suggestion.IsTmdbPath(path));
     }
+
+    [Theory]
+    [InlineData("/abc.jpg", "/abc.jpg")]
+    [InlineData("https://image.tmdb.org/t/p/w500/abc.jpg", "/abc.jpg")]
+    [InlineData("https://image.tmdb.org/t/p/original/a-b_c.png", "/a-b_c.png")]
+    [InlineData("http://image.tmdb.org/t/p/w500/abc.jpg", null)]
+    [InlineData("https://evil.example/t/p/w500/abc.jpg", null)]
+    [InlineData("https://image.tmdb.org/t/p/w500/", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Poster_path_normalization(string? input, string? expected)
+    {
+        Assert.Equal(expected, Suggestion.NormalizePosterPath(input));
+    }
 }
