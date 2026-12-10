@@ -327,9 +327,9 @@
 
         function render(force) {
             var container = doc.querySelector('.verticalSection.' + SECTION + ' .itemsContainer');
-            if (!container) { return; }
+            if (!container) { closeModal(); return; }
             var user = win.ApiClient && win.ApiClient.getCurrentUserId ? win.ApiClient.getCurrentUserId() : null;
-            if (user !== state.user) { state.user = user; state.items = null; }
+            if (user !== state.user) { state.user = user; state.items = null; closeModal(); }
             var stale = state.items === null || Date.now() - state.fetchedAt > REFRESH_MS;
             if (stale) { load(); }
             if (!state.items || !state.items.length) { return; }
