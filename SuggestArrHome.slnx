@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Jellyfin.Plugin.SuggestArrHome/Jellyfin.Plugin.SuggestArrHome.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Jellyfin.Plugin.SuggestArrHome.Tests/Jellyfin.Plugin.SuggestArrHome.Tests.csproj" />
+  </Folder>
+</Solution>

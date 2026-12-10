@@ -1,0 +1,22 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        jellyfin: ["12.2.0", "12.4.0"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build against Jellyfin ${{ matrix.jellyfin }}
+        run: dotnet build -c Release -p:JellyfinVersion=${{ matrix.jellyfin }}
+      - name: Test
+        run: dotnet test -c Release --no-build
