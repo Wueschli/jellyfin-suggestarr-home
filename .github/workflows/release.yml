@@ -1,0 +1,46 @@
+# Runs only when a maintainer pushes a tag like v0.2.0. Nothing else triggers a release.
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Resolve version and notes
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          echo "VERSION=${tag#v}.0" >> "$GITHUB_ENV"
+          test -s "release-notes/${tag}.md" || { echo "Missing release-notes/${tag}.md"; exit 1; }
+      - name: Build and test
+        run: |
+          dotnet build -c Release -p:JellyfinVersion=12.2.0 -p:AssemblyVersion=$VERSION -p:FileVersion=$VERSION
+          dotnet test -c Release --no-build
+          python3 -I tests/packaging/test_make_manifest.py
+      - name: Package
+        run: |
+          mkdir dist
+          cp src/Jellyfin.Plugin.SuggestArrHome/bin/Release/net10.0/Jellyfin.Plugin.SuggestArrHome.dll dist/
+          jq --arg v "$VERSION" --arg t "$(date -u +%FT%TZ)" '.version=$v | .timestamp=$t' packaging/meta.json > dist/meta.json
+          (cd dist && zip SuggestArrHome_${VERSION}.zip Jellyfin.Plugin.SuggestArrHome.dll meta.json)
+      - name: Build manifest
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/SuggestArrHome_${VERSION}.zip"
+          prev=()
+          if gh release download --repo "$GITHUB_REPOSITORY" --pattern manifest.json --dir prev 2>/dev/null; then prev=(--previous prev/manifest.json); fi
+          python3 -I packaging/make_manifest.py "dist/SuggestArrHome_${VERSION}.zip" "$VERSION" "$url" "${prev[@]}" \
+            --changelog "$(cat "release-notes/${GITHUB_REF_NAME}.md")" --out dist/manifest.json
+      - name: Create release
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/SuggestArrHome_${VERSION}.zip" dist/manifest.json \
+            --title "SuggestArr Home ${GITHUB_REF_NAME#v}" --notes-file "release-notes/${GITHUB_REF_NAME}.md" --verify-tag

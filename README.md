@@ -18,6 +18,15 @@ This project is not affiliated with or endorsed by the SuggestArr project. Licen
 - Home Screen Sections plugin
 - SuggestArr with an API key of an **admin** user, and *Request visibility* set to `all` or `own` (not `own_all`)
 
+## Install from the plugin repository
+
+1. In Jellyfin open **Dashboard > Plugins > Repositories > +** and add this URL:
+   `https://github.com/Wueschli/jellyfin-suggestarr-home/releases/latest/download/manifest.json`
+2. Open the **Catalog**, install **SuggestArr Home**, and restart Jellyfin.
+3. Continue with step 3 of the manual install below (plugin settings). Updates appear in the catalog like any other plugin.
+
+This works once a first release exists. Releases are created only when a maintainer pushes a tag `vX.Y.Z` (with `release-notes/vX.Y.Z.md` present). Plugin versions are `X.Y.Z.0`, and each release is built for Jellyfin 12.2.0.0 and newer 12.x servers.
+
 ## Install (manual)
 
 1. Download the `SuggestArrHome-plugin` artifact from a CI run, or build it (below).
