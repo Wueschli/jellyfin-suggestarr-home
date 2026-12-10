@@ -34,6 +34,8 @@ public class HtmlInjectorTests
     [InlineData("GET", "/web/index.html", true)]
     [InlineData("GET", "/WEB/Index.html", true)]
     [InlineData("POST", "/web/index.html", false)]
+    [InlineData("GET", "/jf/web/", true)]
+    [InlineData("GET", "/jf/web/index.html", true)]
     [InlineData("GET", "/web/main.js", false)]
     [InlineData("GET", "/Items", false)]
     [InlineData("GET", null, false)]

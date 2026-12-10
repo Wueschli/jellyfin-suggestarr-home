@@ -15,7 +15,7 @@
 
     /** Pure mapping from an API item to display strings. */
     function cardModel(item) {
-        var year = item && typeof item.year === 'number' ? String(item.year) : '';
+        var year = typeof item.year === 'number' ? String(item.year) : '';
         return {
             id: item.id,
             title: String(item.title || ''),
@@ -72,14 +72,21 @@
         var doc = win.document;
         var state = { items: null, fetchedAt: 0, loading: false, timer: null, user: null };
 
+        function currentUser() {
+            return win.ApiClient && win.ApiClient.getCurrentUserId ? win.ApiClient.getCurrentUserId() : null;
+        }
+
         function load() {
             if (state.loading || !win.ApiClient) { return; }
             state.loading = true;
+            var forUser = currentUser();
             win.ApiClient.ajax({ type: 'GET', url: win.ApiClient.getUrl('SuggestArrHome/Items'), dataType: 'json' })
                 .then(function (r) {
+                    if (forUser !== currentUser()) { return; }
                     state.items = r && Array.isArray(r.items) ? r.items : [];
                     state.fetchedAt = Date.now();
                 }, function () {
+                    if (forUser !== currentUser()) { return; }
                     state.items = []; state.fetchedAt = Date.now();
                 })
                 .then(function () { state.loading = false; render(true); });

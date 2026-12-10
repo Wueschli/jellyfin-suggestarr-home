@@ -28,7 +28,7 @@ public static class HtmlInjector
         return html.Insert(idx, tag);
     }
 
-    /// <summary>True for the web client's entry page requests (GET only; path without base URL).</summary>
+    /// <summary>True for the web client's entry page requests (GET only; with or without a base URL prefix).</summary>
     public static bool IsIndex(string method, string? path)
     {
         if (!HttpMethods.IsGet(method) || path is null)
@@ -36,8 +36,9 @@ public static class HtmlInjector
             return false;
         }
 
-        return path.Equals("/web", StringComparison.OrdinalIgnoreCase)
-            || path.Equals("/web/", StringComparison.OrdinalIgnoreCase)
-            || path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase);
+        // Suffix match: our middleware runs before Jellyfin strips a configured base URL (e.g. "/jf/web/").
+        return path.EndsWith("/web", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/web/", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/web/index.html", StringComparison.OrdinalIgnoreCase);
     }
 }
