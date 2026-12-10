@@ -38,11 +38,41 @@ Plugin versions have four numbers, and the last one encodes the stage so that up
 4. In the Home Screen Sections settings enable the row `SuggestArrHome`. Users with their own home layout must tick it in their Home settings.
 5. Changing the row title needs a Jellyfin restart.
 
-## SuggestArr setup notes
+## What should be in place for it to work well
 
-- Only per-user jobs (type `recommendation`, and Trakt jobs) attach a user to a suggestion. Suggestions from discover jobs have no user and are never shown here.
-- Use *Request as: Matching Seer user* and *Approve first* on the job so suggestions wait for the user's decision.
-- The `rationale` field is not in SuggestArr's OpenAPI document; the plugin treats it as optional.
+The plugin only shows and decides suggestions. Everything else is up to your setup. "Checked" means we read the code of SuggestArr or the other plugins; "assumed" means we infer it and did not verify it.
+
+**Jellyfin**
+- The **Home Screen Sections** plugin is installed, and the row `SuggestArrHome` is enabled in its settings. Users who changed their own home layout must tick the row in their Home settings (checked).
+- The plugin folder is owned by the user Jellyfin runs as (see install above).
+- Users use the web client; native apps do not show the row (checked).
+- The settings page shows "Home Screen Sections row registered: yes" after **Test connection**. If it says no, HSS was not found or changed.
+
+**SuggestArr**
+- The API key belongs to an **admin** user of SuggestArr. The plugin shows each user only their own suggestions, but the key itself can decide any suggestion, so keep it private (checked).
+- *Request visibility* is `all` or `own`, not `own_all`. Under `own_all` the admin key would only see its own rows (checked).
+- Suggestions must carry a Jellyfin user. Only per-user jobs do: `recommendation` jobs (built from each user's history) and Trakt jobs. Suggestions from discover jobs have no user and never appear here (checked).
+- Each suggestion's user id is the Jellyfin user id as SuggestArr got it from Jellyfin. The plugin compares it with the logged-in user ignoring dashes and case (checked in code, and it matched on the first live setup).
+- On the job, use **Request as: Matching Seer user** and **Approve first**, so suggestions wait for the user and the request is later made as that user. "Matching Seer user" maps each Jellyfin user to their Seerr user for `recommendation` jobs; other job types fall back to the job owner's Seerr user (checked).
+- A per-user limit on the job (for example 24 h for daily runs) keeps the row from growing without bound (recommendation, not required).
+
+**Seerr**
+- Your Jellyfin users are imported into Seerr, so SuggestArr can find the matching Seerr user (assumed from how "Matching Seer user" works).
+- No auto-approve for those users if you want to approve requests yourself in Seerr. The usual flow: user presses **Want this**, SuggestArr queues it, then requests it in Seerr as that user, and you approve it there.
+- The optional **Seerr URL** in the plugin settings is the address your users open in their browser (not the container address). It only adds an "Open in Seerr" link.
+
+**What "Want this" does**
+- The suggestion is **queued** in SuggestArr, not requested at once. SuggestArr submits it to Seerr later, and that can still fail or wait for approval there (checked). If someone already handled the suggestion in SuggestArr's own UI, the plugin shows nothing special and removes the card.
+- SuggestArr's rate limits (120 reads and 20 actions per minute) apply to the whole API key, not per user. The plugin caches lists for 15 seconds, so many users clicking at once can hit "Too many requests" for a minute (checked).
+
+## Compatibility and when an update is needed
+
+- **Jellyfin:** built against Jellyfin 12.2 (`net10.0`, `targetAbi 12.2.0.0`) and tested in CI against 12.2 and 12.4. Jellyfin loads a plugin when the server version is at least the `targetAbi`, with no upper limit, so new 12.x minor versions normally keep working (checked in Jellyfin's plugin loader). A new Jellyfin **major** version (13.x is already in development) can need a rebuilt plugin: if the plugin does not load after such an update, check the Jellyfin log and wait for a new release (assumed).
+- **Home Screen Sections:** the plugin registers its row with HSS through reflection on HSS internals (`PluginInterface.RegisterSection`), and the web script finds the row by HSS's page structure. An HSS update that renames or moves those can make the row disappear. Symptom: **Test connection** says "registered: no", or the row stays hidden. Then a new plugin release is needed.
+- **Jellyfin web client:** the script is added to the web client's `index.html` and uses its CSS classes (`.verticalSection`, `.itemsContainer`, `emby-button`). A web client redesign can break the layout and needs a new release.
+- **SuggestArr:** the plugin uses `/api/v1/suggestions`, `/api/v1/suggestions/actions` and `/api/v1/me`. If SuggestArr changes these or the fields of a suggestion, the row can go empty or decisions can fail. The `rationale` field is not in SuggestArr's published API description, so it may change without notice.
+- **No update needed** for: changing the SuggestArr or Seerr address, the API key, the row title or the number of cards. These are settings. A row title change needs a Jellyfin restart.
+- After updating Jellyfin, Home Screen Sections or SuggestArr, press **Test connection** once. If it is green and the row shows up, nothing more is needed.
 
 ## Limits
 
