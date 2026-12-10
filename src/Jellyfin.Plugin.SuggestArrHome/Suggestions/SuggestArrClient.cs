@@ -43,6 +43,9 @@ public interface ISuggestArrClient
     Task<IReadOnlyList<Suggestion>> GetAwaitingForUserAsync(string normalizedUserId, int perPage, CancellationToken ct);
 
     Task<MeInfo> GetMeAsync(CancellationToken ct);
+
+    /// <summary>POST /api/v1/suggestions/actions for one suggestion. Returns the "updated" count (0 = no longer open).</summary>
+    Task<int> PostActionAsync(string action, int suggestionId, CancellationToken ct);
 }
 
 /// <summary>Talks to the SuggestArr public API v1 with the configured key. The key stays on the server.</summary>
@@ -96,7 +99,29 @@ public sealed class SuggestArrClient : ISuggestArrClient
         }
     }
 
-    private async Task<string> SendAsync(string pathAndQuery, CancellationToken ct)
+    public async Task<int> PostActionAsync(string action, int suggestionId, CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(new { action, ids = new[] { suggestionId } });
+        var body = await SendAsync("/api/v1/suggestions/actions", ct, new StringContent(json, System.Text.Encoding.UTF8, "application/json")).ConfigureAwait(false);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("updated", out var u) && u.TryGetInt32(out var n))
+            {
+                return n;
+            }
+        }
+        catch (JsonException)
+        {
+            // falls through to BadResponse
+        }
+
+        throw new SuggestArrException(SuggestArrFailure.BadResponse, "SuggestArr returned an unexpected action response");
+    }
+
+    private async Task<string> SendAsync(string pathAndQuery, CancellationToken ct, HttpContent? content = null)
     {
         var cfg = _settings.Current;
         if (string.IsNullOrWhiteSpace(cfg.ApiKey)
@@ -106,7 +131,7 @@ public sealed class SuggestArrClient : ISuggestArrClient
             throw new SuggestArrException(SuggestArrFailure.NotConfigured, "SuggestArr URL or API key is not configured");
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, pathAndQuery.TrimStart('/')));
+        using var request = new HttpRequestMessage(content is null ? HttpMethod.Get : HttpMethod.Post, new Uri(baseUri, pathAndQuery.TrimStart('/'))) { Content = content };
         if (!request.Headers.TryAddWithoutValidation("X-API-Key", cfg.ApiKey))
         {
             throw new SuggestArrException(SuggestArrFailure.NotConfigured, "The API key cannot be sent as a header");

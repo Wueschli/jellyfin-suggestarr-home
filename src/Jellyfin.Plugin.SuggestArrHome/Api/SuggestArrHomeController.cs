@@ -38,6 +38,19 @@ public sealed class ItemsResponse
     [JsonPropertyName("error")] public string? Error { get; init; }
 }
 
+public sealed class DecideRequest
+{
+    [JsonPropertyName("id")] public int Id { get; init; }
+    [JsonPropertyName("action")] public string? Action { get; init; }
+}
+
+public sealed class DecideResponse
+{
+    /// <summary>done, already_handled or error.</summary>
+    [JsonPropertyName("status")] public string Status { get; init; } = "done";
+    [JsonPropertyName("error")] public string? Error { get; init; }
+}
+
 public sealed class ConnectionTestResponse
 {
     [JsonPropertyName("ok")] public bool Ok { get; init; }
@@ -62,6 +75,10 @@ public sealed class SuggestArrHomeController : ControllerBase
         _client = client;
     }
 
+    /// <summary>Generic error code for ordinary users: no detail about the admin key or the network.</summary>
+    private static string? PublicError(SuggestArrFailure? failure) =>
+        failure is null ? null : failure == SuggestArrFailure.RateLimited ? "RateLimited" : "Unavailable";
+
     /// <summary>The caller's own open suggestions. The user comes from the auth claims only.</summary>
     [HttpGet("Items")]
     [Authorize]
@@ -82,8 +99,44 @@ public sealed class SuggestArrHomeController : ControllerBase
         return new ItemsResponse
         {
             Items = result.Items.Select(ItemDto.From).ToList(),
-            Error = result.Failure?.ToString()
+            Error = PublicError(result.Failure)
         };
+    }
+
+    /// <summary>Approve or reject one of the caller's own suggestions.</summary>
+    [HttpPost("Decide")]
+    [Authorize]
+    public async Task<ActionResult<DecideResponse>> Decide([FromBody] DecideRequest request, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirst(UserIdClaim)?.Value, out var userId) || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        if (request is null || request.Id <= 0 || !SuggestionService.TryParseAction(request.Action, out var action))
+        {
+            return BadRequest(new DecideResponse { Status = "error", Error = "invalid_request" });
+        }
+
+        if (Plugin.Instance?.Configuration.Enabled == false)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new DecideResponse { Status = "error", Error = "disabled" });
+        }
+
+        var result = await _suggestions.DecideAsync(userId, request.Id, action, ct).ConfigureAwait(false);
+        switch (result.Outcome)
+        {
+            case DecideOutcome.Done:
+                return new DecideResponse { Status = "done" };
+            case DecideOutcome.AlreadyHandled:
+                return new DecideResponse { Status = "already_handled" };
+            case DecideOutcome.NotFound:
+                return NotFound(new DecideResponse { Status = "error", Error = "not_found" });
+            default:
+                return StatusCode(
+                    result.Failure == SuggestArrFailure.RateLimited ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway,
+                    new DecideResponse { Status = "error", Error = PublicError(result.Failure) });
+        }
     }
 
     /// <summary>The browser script. Anonymous because a script tag sends no auth header; it contains no secrets.</summary>
