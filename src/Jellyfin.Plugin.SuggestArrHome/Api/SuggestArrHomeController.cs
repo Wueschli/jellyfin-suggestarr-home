@@ -75,6 +75,10 @@ public sealed class SuggestArrHomeController : ControllerBase
         _client = client;
     }
 
+    /// <summary>Generic error code for ordinary users: no detail about the admin key or the network.</summary>
+    private static string? PublicError(SuggestArrFailure? failure) =>
+        failure is null ? null : failure == SuggestArrFailure.RateLimited ? "RateLimited" : "Unavailable";
+
     /// <summary>The caller's own open suggestions. The user comes from the auth claims only.</summary>
     [HttpGet("Items")]
     [Authorize]
@@ -95,7 +99,7 @@ public sealed class SuggestArrHomeController : ControllerBase
         return new ItemsResponse
         {
             Items = result.Items.Select(ItemDto.From).ToList(),
-            Error = result.Failure?.ToString()
+            Error = PublicError(result.Failure)
         };
     }
 
@@ -114,6 +118,11 @@ public sealed class SuggestArrHomeController : ControllerBase
             return BadRequest(new DecideResponse { Status = "error", Error = "invalid_request" });
         }
 
+        if (Plugin.Instance?.Configuration.Enabled == false)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new DecideResponse { Status = "error", Error = "disabled" });
+        }
+
         var result = await _suggestions.DecideAsync(userId, request.Id, action, ct).ConfigureAwait(false);
         switch (result.Outcome)
         {
@@ -126,7 +135,7 @@ public sealed class SuggestArrHomeController : ControllerBase
             default:
                 return StatusCode(
                     result.Failure == SuggestArrFailure.RateLimited ? StatusCodes.Status429TooManyRequests : StatusCodes.Status502BadGateway,
-                    new DecideResponse { Status = "error", Error = result.Failure?.ToString() });
+                    new DecideResponse { Status = "error", Error = PublicError(result.Failure) });
         }
     }
 
