@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>SuggestArr Home</title>
+</head>
+<body>
+<div id="SuggestArrHomeConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <form class="SuggestArrHomeConfigForm">
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="Enabled" />
+                        <span>Enabled</span>
+                    </label>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="SuggestArrUrl">SuggestArr URL</label>
+                    <input is="emby-input" type="text" id="SuggestArrUrl" />
+                    <div class="fieldDescription">As reachable from the Jellyfin server, for example the container name and port.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="ApiKey">SuggestArr API key</label>
+                    <input is="emby-input" type="password" id="ApiKey" autocomplete="off" />
+                    <div class="fieldDescription">Key of a SuggestArr admin user. Used by the Jellyfin server only; it is never sent to viewers' browsers.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="SectionTitle">Row title</label>
+                    <input is="emby-input" type="text" id="SectionTitle" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MaxItems">Maximum cards (1-100)</label>
+                    <input is="emby-input" type="number" id="MaxItems" min="1" max="100" />
+                </div>
+                <div class="fieldDescription">
+                    After installing, enable the row "SuggestArrHome" in the Home Screen Sections settings.
+                    Users with their own home layout need to tick it in their Home settings.
+                </div>
+                <br />
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '5d0e9a3c-6b1f-4c52-9e0a-3f7b8c2d1a64';
+            var page = document.querySelector('#SuggestArrHomeConfigPage');
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    page.querySelector('#Enabled').checked = c.Enabled;
+                    page.querySelector('#SuggestArrUrl').value = c.SuggestArrUrl;
+                    page.querySelector('#ApiKey').value = c.ApiKey;
+                    page.querySelector('#SectionTitle').value = c.SectionTitle;
+                    page.querySelector('#MaxItems').value = c.MaxItems;
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+            page.querySelector('.SuggestArrHomeConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.Enabled = page.querySelector('#Enabled').checked;
+                    c.SuggestArrUrl = page.querySelector('#SuggestArrUrl').value.trim();
+                    c.ApiKey = page.querySelector('#ApiKey').value.trim();
+                    c.SectionTitle = page.querySelector('#SectionTitle').value.trim();
+                    c.MaxItems = parseInt(page.querySelector('#MaxItems').value, 10) || 20;
+                    ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
